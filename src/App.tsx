@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Session } from '@supabase/supabase-js';
 import { ClothingItem, Collection, Outfit, ViewTab } from './types';
 import {
   getAllItems,
@@ -13,6 +14,7 @@ import {
   deleteOutfit,
   resetToSeedData,
 } from './lib/db';
+import { getAuthSession, onAuthStateChange, signOutSupabase } from './lib/supabase';
 import { Spine } from './components/Layout/Spine';
 import { TopNav } from './components/Layout/TopNav';
 import { MobileTabBar } from './components/Layout/MobileTabBar';
@@ -22,9 +24,14 @@ import { OutfitBuilder } from './components/OutfitBuilder/OutfitBuilder';
 import { CollectionsView } from './components/Collections/CollectionsView';
 import { AcquireModal } from './components/Acquire/AcquireModal';
 import { SettingsModal } from './components/Settings/SettingsModal';
+import { AuthGate } from './components/Auth/AuthGate';
 import './App.scss';
 
 export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [isLocalOnlyMode, setIsLocalOnlyMode] = useState(false);
+
   const [activeTab, setActiveTab] = useState<ViewTab>('closet');
   const [items, setItems] = useState<ClothingItem[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -56,8 +63,40 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    refreshData();
-  }, [refreshData]);
+    let mounted = true;
+    getAuthSession().then((initialSession) => {
+      if (!mounted) return;
+      setSession(initialSession);
+      setIsAuthLoading(false);
+    });
+
+    const unsubscribe = onAuthStateChange((newSession) => {
+      if (!mounted) return;
+      setSession(newSession);
+      if (newSession) {
+        setIsLocalOnlyMode(false);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isAuthLoading) return;
+    if (session || isLocalOnlyMode) {
+      refreshData();
+    }
+  }, [isAuthLoading, session, isLocalOnlyMode, refreshData]);
+
+  const handleSignOut = async () => {
+    await signOutSupabase();
+    setSession(null);
+    setIsLocalOnlyMode(false);
+    setIsSettingsOpen(false);
+  };
 
   // Next catalog code helper (e.g. ARC-CLO-009)
   const nextCatalogNumber = `ARC-CLO-${String(items.length + 1).padStart(3, '0')}`;
@@ -156,6 +195,26 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
+  if (isAuthLoading) {
+    return (
+      <div className="app-loading-screen">
+        <div className="loading-accent-dot" />
+        <span className="font-mono loading-text">VERIFYING SESSION...</span>
+      </div>
+    );
+  }
+
+  if (!session && !isLocalOnlyMode) {
+    return (
+      <AuthGate
+        onSuccess={() => {
+          setIsLocalOnlyMode(false);
+        }}
+        onContinueOffline={() => setIsLocalOnlyMode(true)}
+      />
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="app-loading-screen">
@@ -246,6 +305,12 @@ export function App() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         items={items}
+        userEmail={session?.user?.email}
+        onSignOut={handleSignOut}
+        onRequestSignIn={() => {
+          setIsSettingsOpen(false);
+          setIsLocalOnlyMode(false);
+        }}
         onRefreshData={refreshData}
         onResetSeedData={handleResetSeedData}
         onExportData={handleExportData}

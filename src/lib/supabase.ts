@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, Session } from '@supabase/supabase-js';
 import { ClothingItem, Outfit, Collection } from '../types';
 
 const DEFAULT_URL = 'https://oaqzbymmhusbhvscfcrp.supabase.co';
@@ -33,6 +33,59 @@ export const setSupabaseConfig = (url: string, anonKey: string) => {
   supabaseInstance = url && anonKey ? createClient(url, anonKey) : null;
 };
 
+// --- SUPABASE AUTH HELPERS ---
+
+export const getAuthSession = async (): Promise<Session | null> => {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.auth.getSession();
+  if (error) return null;
+  return data.session;
+};
+
+export const signInWithEmailPassword = async (
+  email: string,
+  password: string
+): Promise<{ session: Session | null; error?: string }> => {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { session: null, error: 'Supabase client is not configured.' };
+  }
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  if (error) {
+    return { session: null, error: error.message };
+  }
+  return { session: data.session };
+};
+
+export const signOutSupabase = async (): Promise<void> => {
+  const client = getSupabaseClient();
+  if (!client) return;
+  await client.auth.signOut();
+};
+
+export const onAuthStateChange = (
+  callback: (session: Session | null) => void
+): (() => void) => {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+  const { data } = client.auth.onAuthStateChange((_event, session) => {
+    callback(session);
+  });
+  return () => {
+    data.subscription.unsubscribe();
+  };
+};
+
+// Gate all cloud reads/writes/uploads behind an active authenticated session
+const getAuthenticatedClient = async (): Promise<SupabaseClient | null> => {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session) return null;
+  return client;
+};
+
 export const isCloudUrl = (url: string): boolean => {
   if (!url) return false;
   return url.startsWith('http://') || url.startsWith('https://');
@@ -45,18 +98,28 @@ export interface UploadResult {
   error?: string;
 }
 
-export const SQL_STORAGE_SETUP = `-- Run this in your Supabase SQL Editor:
--- 1. Create public storage bucket
+export const SQL_STORAGE_SETUP = `-- Run this in your Supabase SQL Editor.
+-- Replace <YOUR-USER-UUID> with your Supabase Auth user UUID (Authentication -> Users).
+
+-- 1. Create storage bucket
 insert into storage.buckets (id, name, public)
 values ('closet-images', 'closet-images', true)
 on conflict (id) do nothing;
 
--- 2. Allow public access to upload and view photos
+-- 2. Lock closet-images storage.objects strictly to your user UUID
 drop policy if exists "Allow Public All" on storage.objects;
-create policy "Allow Public All"
+drop policy if exists "Allow Owner All on closet-images" on storage.objects;
+create policy "Allow Owner All on closet-images"
 on storage.objects for all
-using (bucket_id = 'closet-images')
-with check (bucket_id = 'closet-images');`;
+to authenticated
+using (
+  bucket_id = 'closet-images'
+  and auth.uid() = '<YOUR-USER-UUID>'
+)
+with check (
+  bucket_id = 'closet-images'
+  and auth.uid() = '<YOUR-USER-UUID>'
+);`;
 
 export const SQL_TABLE_SETUP = `-- 1. Closet Items table in Supabase
 create table if not exists public.closet_items (
@@ -77,10 +140,12 @@ create table if not exists public.closet_items (
 
 alter table public.closet_items enable row level security;
 drop policy if exists "Allow public access to closet_items" on public.closet_items;
-create policy "Allow public access to closet_items"
+drop policy if exists "Allow owner access to closet_items" on public.closet_items;
+create policy "Allow owner access to closet_items"
 on public.closet_items for all
-using (true)
-with check (true);
+to authenticated
+using (auth.uid() = '<YOUR-USER-UUID>')
+with check (auth.uid() = '<YOUR-USER-UUID>');
 
 -- 2. Closet Outfits table in Supabase (enables outfit sync across iPhone & Mac)
 create table if not exists public.closet_outfits (
@@ -95,10 +160,12 @@ create table if not exists public.closet_outfits (
 
 alter table public.closet_outfits enable row level security;
 drop policy if exists "Allow public access to closet_outfits" on public.closet_outfits;
-create policy "Allow public access to closet_outfits"
+drop policy if exists "Allow owner access to closet_outfits" on public.closet_outfits;
+create policy "Allow owner access to closet_outfits"
 on public.closet_outfits for all
-using (true)
-with check (true);
+to authenticated
+using (auth.uid() = '<YOUR-USER-UUID>')
+with check (auth.uid() = '<YOUR-USER-UUID>');
 
 -- 3. Closet Collections / Packs table in Supabase (enables packs sync across iPhone & Mac)
 create table if not exists public.closet_collections (
@@ -113,10 +180,12 @@ create table if not exists public.closet_collections (
 
 alter table public.closet_collections enable row level security;
 drop policy if exists "Allow public access to closet_collections" on public.closet_collections;
-create policy "Allow public access to closet_collections"
+drop policy if exists "Allow owner access to closet_collections" on public.closet_collections;
+create policy "Allow owner access to closet_collections"
 on public.closet_collections for all
-using (true)
-with check (true);`;
+to authenticated
+using (auth.uid() = '<YOUR-USER-UUID>')
+with check (auth.uid() = '<YOUR-USER-UUID>');`;
 
 // Test Supabase connectivity, bucket existence, and write permissions
 export interface SupabaseHealth {
@@ -129,10 +198,10 @@ export interface SupabaseHealth {
 }
 
 export const testSupabaseHealth = async (): Promise<SupabaseHealth> => {
-  const client = getSupabaseClient();
+  const baseClient = getSupabaseClient();
   const { url } = getSupabaseConfig();
 
-  if (!client) {
+  if (!baseClient) {
     return {
       connected: false,
       projectUrl: url,
@@ -140,6 +209,18 @@ export const testSupabaseHealth = async (): Promise<SupabaseHealth> => {
       bucketName: 'closet-images',
       canUpload: false,
       error: 'Supabase client is not configured.',
+    };
+  }
+
+  const client = await getAuthenticatedClient();
+  if (!client) {
+    return {
+      connected: true,
+      projectUrl: url,
+      bucketExists: false,
+      bucketName: 'closet-images',
+      canUpload: false,
+      error: 'Authentication required. Sign in with your Supabase account to test cloud storage.',
     };
   }
 
@@ -199,7 +280,7 @@ export const uploadClothingImage = async (
   file: File,
   fallbackDataUrl?: string
 ): Promise<UploadResult> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   const fallback = fallbackDataUrl || '';
 
   if (!client) {
@@ -207,7 +288,7 @@ export const uploadClothingImage = async (
       success: false,
       url: fallback,
       isCloud: false,
-      error: 'Supabase client is not configured. Saved locally.',
+      error: 'Authentication required for cloud upload. Saved locally.',
     };
   }
 
@@ -306,7 +387,7 @@ export const uploadDataUrlToSupabase = async (
 
 // Sync item metadata to Supabase closet_items table if available
 export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -339,7 +420,7 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
 
 // Delete item from Supabase table if available
 export const deleteClothingItemFromSupabase = async (id: string): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -352,7 +433,7 @@ export const deleteClothingItemFromSupabase = async (id: string): Promise<boolea
 
 // Fetch all clothing items from Supabase closet_items table
 export const fetchSupabaseItems = async (): Promise<ClothingItem[]> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return [];
 
   try {
@@ -381,7 +462,7 @@ export const fetchSupabaseItems = async (): Promise<ClothingItem[]> => {
 
 // Sync outfit metadata to Supabase closet_outfits table
 export const syncOutfitToSupabase = async (outfit: Outfit): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -404,7 +485,7 @@ export const syncOutfitToSupabase = async (outfit: Outfit): Promise<boolean> => 
 
 // Delete outfit from Supabase closet_outfits table
 export const deleteOutfitFromSupabase = async (id: string): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -417,7 +498,7 @@ export const deleteOutfitFromSupabase = async (id: string): Promise<boolean> => 
 
 // Fetch all outfits from Supabase closet_outfits table
 export const fetchSupabaseOutfits = async (): Promise<Outfit[]> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return [];
 
   try {
@@ -440,7 +521,7 @@ export const fetchSupabaseOutfits = async (): Promise<Outfit[]> => {
 
 // Sync collection / pack metadata to Supabase closet_collections table
 export const syncCollectionToSupabase = async (collection: Collection): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -463,7 +544,7 @@ export const syncCollectionToSupabase = async (collection: Collection): Promise<
 
 // Delete collection / pack from Supabase closet_collections table
 export const deleteCollectionFromSupabase = async (id: string): Promise<boolean> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return false;
 
   try {
@@ -476,7 +557,7 @@ export const deleteCollectionFromSupabase = async (id: string): Promise<boolean>
 
 // Fetch all collections / packs from Supabase closet_collections table
 export const fetchSupabaseCollections = async (): Promise<Collection[]> => {
-  const client = getSupabaseClient();
+  const client = await getAuthenticatedClient();
   if (!client) return [];
 
   try {

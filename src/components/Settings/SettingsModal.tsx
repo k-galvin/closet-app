@@ -13,6 +13,9 @@ import {
   Activity,
   AlertTriangle,
   Trash2,
+  Lock,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
 import { ClothingItem } from '../../types';
 import {
@@ -33,6 +36,9 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   items: ClothingItem[];
+  userEmail?: string;
+  onSignOut?: () => void;
+  onRequestSignIn?: () => void;
   onRefreshData: () => Promise<void>;
   onResetSeedData: () => void;
   onExportData: () => void;
@@ -42,6 +48,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   items,
+  userEmail,
+  onSignOut,
+  onRequestSignIn,
   onRefreshData,
   onResetSeedData,
   onExportData,
@@ -166,6 +175,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </p>
 
         <div className="settings-sections-list">
+          {/* Authentication Status */}
+          <section className="settings-block">
+            <div className="block-title font-mono">
+              <Lock size={13} /> SUPABASE AUTHENTICATION
+            </div>
+            <div className="ios-instructions-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              {userEmail ? (
+                <>
+                  <p style={{ margin: 0 }}>
+                    Signed in as <strong className="font-mono">{userEmail}</strong>
+                  </p>
+                  {onSignOut && (
+                    <button
+                      type="button"
+                      className="archival-btn-secondary"
+                      onClick={onSignOut}
+                    >
+                      <LogOut size={12} /> SIGN OUT
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p style={{ margin: 0 }}>
+                    Local-only mode — cloud reads, writes, and uploads are paused until signed in.
+                  </p>
+                  {onRequestSignIn && (
+                    <button
+                      type="button"
+                      className="archival-btn-primary"
+                      onClick={onRequestSignIn}
+                    >
+                      <LogIn size={12} /> SIGN IN
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
           {/* Storage Status & Metrics Breakdown */}
           <section className="settings-block">
             <div className="block-title font-mono">
@@ -281,7 +330,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="result-details font-mono">
                   <p>Target Bucket: <strong>{healthStatus.bucketName}</strong></p>
                   <p>Bucket Exists: {healthStatus.bucketExists ? '✓ YES' : '✗ NO'}</p>
-                  <p>Write Permissions: {healthStatus.canUpload ? '✓ PUBLIC UPLOAD OK' : '✗ BLOCKED'}</p>
+                  <p>Write Permissions: {healthStatus.canUpload ? '✓ AUTHENTICATED UPLOAD OK' : '✗ BLOCKED'}</p>
                   {healthStatus.error && (
                     <p className="error-note">Diagnostic: {healthStatus.error}</p>
                   )}
