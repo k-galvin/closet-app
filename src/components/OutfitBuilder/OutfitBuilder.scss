@@ -226,6 +226,46 @@
     }
   }
 
+  .editing-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.45rem 0.65rem;
+    margin-bottom: 0.65rem;
+    background: rgba(colors.$accent-blue, 0.06);
+    border: 1px solid rgba(colors.$accent-blue, 0.2);
+
+    .editing-badge {
+      font-size: 8px;
+      letter-spacing: 0.1em;
+      color: colors.$accent-blue;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .exit-edit-btn {
+      background: colors.$white;
+      border: 1px solid rgba(colors.$accent-blue, 0.25);
+      color: colors.$accent-blue;
+      font-size: 7px;
+      letter-spacing: 0.12em;
+      font-weight: 700;
+      padding: 0.2rem 0.45rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+
+      &:hover {
+        background: colors.$accent-blue;
+        color: colors.$white;
+      }
+    }
+  }
+
   // Freeform Interactive Moodboard Canvas
   .freeform-canvas {
     width: 100%;
@@ -754,46 +794,88 @@
     }
   }
 
-  .look-garments-strip {
-    display: flex;
-    gap: 0.5rem;
-    background: colors.$gray;
-    border: 1px solid rgba(colors.$primary-black, 0.04);
-    padding: 0.75rem;
-    overflow-x: auto;
+  .look-composite-preview {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 4.4;
+    background: #fdfdfd;
+    border: 1px solid rgba(colors.$primary-black, 0.06);
+    overflow: hidden;
+    cursor: pointer;
+    container-type: inline-size;
+    transition: border-color 0.2s ease;
 
-    .look-mini-thumb {
-      position: relative;
-      flex-shrink: 0;
-      width: 3.5rem;
-      aspect-ratio: 1;
-      background: colors.$white;
-      border: 1px solid rgba(colors.$primary-black, 0.06);
+    &:hover {
+      border-color: rgba(colors.$accent-blue, 0.35);
+    }
+
+    &:focus-visible {
+      outline: 2px solid colors.$accent-blue;
+      outline-offset: 2px;
+    }
+
+    .canvas-grid-pattern {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.06;
+      background-image: radial-gradient(colors.$accent-blue 0.8px, transparent 0.8px);
+      background-size: 16px 16px;
+    }
+
+    .look-preview-node {
+      position: absolute;
+      width: 34%;
+      height: 37.5%;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 0.25rem;
+      pointer-events: none;
 
-      img {
-        max-width: 90%;
-        max-height: 90%;
+      .look-preview-img {
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
         object-fit: contain;
-      }
-
-      .mini-cat-tag {
-        position: absolute;
-        bottom: 2px;
-        right: 2px;
-        font-size: 6px;
-        opacity: 0.4;
+        filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.09));
+        display: block;
       }
     }
 
+    .look-piece-count {
+      position: absolute;
+      bottom: 0.5rem;
+      right: 0.5rem;
+      z-index: 40;
+      font-size: 7px;
+      letter-spacing: 0.12em;
+      padding: 2px 6px;
+      background: rgba(colors.$white, 0.9);
+      border: 1px solid rgba(colors.$primary-black, 0.08);
+      color: colors.$text-medium-gray;
+      pointer-events: none;
+    }
+
     .look-empty-thumb {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       padding: 0.6rem 0.85rem;
       font-size: 8px;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.12em;
       opacity: 0.4;
+    }
+
+    @supports (container-type: inline-size) {
+      @container (min-width: 320px) {
+        .look-piece-count {
+          font-size: 8px;
+          padding: 3px 7px;
+        }
+      }
     }
   }
 
@@ -856,6 +938,7 @@
 }
 
 // Modal Form
+.outfit-save-form,
 .save-outfit-form {
   display: flex;
   flex-direction: column;
@@ -880,6 +963,7 @@
       font-family: inherit;
       font-size: 13px;
       outline: none;
+      box-sizing: border-box;
 
       &:focus {
         border-color: colors.$accent-blue;
@@ -890,6 +974,7 @@
   .form-actions-row {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 0.75rem;
     margin-top: 1rem;
   }

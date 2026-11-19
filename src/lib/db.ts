@@ -139,6 +139,82 @@ export const purgeDemoItems = async (): Promise<void> => {
   localStorage.setItem(DEMO_PURGED_FLAG, 'true');
 };
 
+const CATALOG_NUMBER_REGEX = /^ARC-CLO-(\d+)$/i;
+
+export const parseCatalogSequence = (catalogNumber?: string): number | null => {
+  if (!catalogNumber) return null;
+  const match = catalogNumber.trim().match(CATALOG_NUMBER_REGEX);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const formatCatalogNumber = (sequence: number): string =>
+  `ARC-CLO-${String(sequence).padStart(3, '0')}`;
+
+export const getNextCatalogNumber = (items: ClothingItem[]): string => {
+  let maxSeq = 0;
+  for (const item of items) {
+    const seq = parseCatalogSequence(item.catalogNumber);
+    if (seq !== null && seq > maxSeq) {
+      maxSeq = seq;
+    }
+  }
+  return formatCatalogNumber(Math.max(maxSeq, items.length) + 1);
+};
+
+export const deduplicateCatalogNumbers = (
+  items: ClothingItem[]
+): { items: ClothingItem[]; updated: ClothingItem[] } => {
+  if (items.length === 0) return { items, updated: [] };
+
+  // Sort oldest-first so original garments keep their existing catalog numbers
+  const chronological = [...items].sort((a, b) => {
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    return a.id.localeCompare(b.id);
+  });
+
+  let maxSeq = 0;
+  for (const item of chronological) {
+    const seq = parseCatalogSequence(item.catalogNumber);
+    if (seq !== null && seq > maxSeq) {
+      maxSeq = seq;
+    }
+  }
+
+  const used = new Set<string>();
+  const updated: ClothingItem[] = [];
+  const normalizedMap = new Map<string, ClothingItem>();
+
+  for (const item of chronological) {
+    const rawCode = (item.catalogNumber || '').trim();
+    const key = rawCode.toUpperCase();
+
+    if (!rawCode || used.has(key)) {
+      let nextSeq = maxSeq + 1;
+      while (used.has(formatCatalogNumber(nextSeq).toUpperCase())) {
+        nextSeq++;
+      }
+      maxSeq = nextSeq;
+      const newCode = formatCatalogNumber(nextSeq);
+      const updatedItem: ClothingItem = {
+        ...item,
+        catalogNumber: newCode,
+        updatedAt: Date.now(),
+      };
+      used.add(newCode.toUpperCase());
+      updated.push(updatedItem);
+      normalizedMap.set(item.id, updatedItem);
+    } else {
+      used.add(key);
+      normalizedMap.set(item.id, item);
+    }
+  }
+
+  const resultItems = items.map((item) => normalizedMap.get(item.id) || item);
+  return { items: resultItems, updated };
+};
+
 // Item Operations
 export const getAllItems = async (): Promise<ClothingItem[]> => {
   await initDB();
@@ -180,20 +256,25 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
     }
 
     const validCloudItems = cloudItems.filter((c) => !deletedIds.has(c.id));
-    const cloudIds = new Set(validCloudItems.map((c) => c.id));
+    const cloudMap = new Map(validCloudItems.map((c) => [c.id, c]));
+    const localMap = new Map(localItems.map((l) => [l.id, l]));
 
-    // 1. Push any local custom garments that aren't yet in Supabase table
+    // 1. Push any local custom garments that aren't yet in Supabase table or are newer locally
     for (const localItem of localItems) {
-      if (!cloudIds.has(localItem.id) && !deletedIds.has(localItem.id)) {
+      const cloudMatch = cloudMap.get(localItem.id);
+      if ((!cloudMatch || localItem.updatedAt > cloudMatch.updatedAt) && !deletedIds.has(localItem.id)) {
         await syncClothingItemToSupabase(localItem);
       }
     }
 
-    // 2. Pull down any cloud items saved from other devices
+    // 2. Pull down any cloud items saved from other devices (when missing or newer in cloud)
     if (validCloudItems.length > 0) {
       const tx = db.transaction('items', 'readwrite');
       for (const item of validCloudItems) {
-        await tx.objectStore('items').put(item);
+        const localMatch = localMap.get(item.id);
+        if (!localMatch || item.updatedAt >= localMatch.updatedAt) {
+          await tx.objectStore('items').put(item);
+        }
       }
       await tx.done;
     }
@@ -201,7 +282,22 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
     // Offline mode: proceed with local items
   }
 
-  const items = (await db.getAll('items')).filter((i) => !deletedIds.has(i.id));
+  const rawItems = (await db.getAll('items')).filter((i) => !deletedIds.has(i.id));
+  const { items, updated } = deduplicateCatalogNumbers(rawItems);
+
+  if (updated.length > 0) {
+    const dedupTx = db.transaction('items', 'readwrite');
+    for (const item of updated) {
+      await dedupTx.objectStore('items').put(item);
+    }
+    await dedupTx.done;
+
+    // Persist deduplicated catalog numbers to Supabase so all devices stay in sync
+    await Promise.all(
+      updated.map((item) => syncClothingItemToSupabase(item).catch(() => false))
+    );
+  }
+
   return items.sort((a, b) => b.createdAt - a.createdAt);
 };
 
@@ -221,9 +317,21 @@ export const saveItem = async (item: ClothingItem): Promise<void> => {
   }
 
   const db = await getDB();
-  await db.put('items', item);
+  const existingItems = (await db.getAll('items')).filter((i) => !deletedIds.has(i.id));
+  const candidateCode = (item.catalogNumber || '').trim().toUpperCase();
+  const hasDuplicateCode =
+    !candidateCode ||
+    existingItems.some(
+      (other) => other.id !== item.id && (other.catalogNumber || '').trim().toUpperCase() === candidateCode
+    );
+
+  const itemToSave: ClothingItem = hasDuplicateCode
+    ? { ...item, catalogNumber: getNextCatalogNumber(existingItems) }
+    : item;
+
+  await db.put('items', itemToSave);
   // Attempt background sync to Supabase table if configured
-  syncClothingItemToSupabase(item).catch(() => {});
+  syncClothingItemToSupabase(itemToSave).catch(() => {});
 };
 
 export const deleteItem = async (id: string): Promise<void> => {
@@ -423,20 +531,25 @@ export const getAllOutfits = async (): Promise<Outfit[]> => {
   // Automatic 2-way sync with Supabase cloud table (enables iPhone <-> Mac sync)
   try {
     const cloudOutfits = await fetchSupabaseOutfits();
-    const cloudIds = new Set(cloudOutfits.map((c) => c.id));
+    const cloudMap = new Map(cloudOutfits.map((c) => [c.id, c]));
+    const localMap = new Map(localOutfits.map((l) => [l.id, l]));
 
-    // 1. Push any local outfits that aren't yet in Supabase table
+    // 1. Push any local outfits that aren't yet in Supabase table or have newer edits
     for (const localOutfit of localOutfits) {
-      if (!cloudIds.has(localOutfit.id)) {
+      const cloudMatch = cloudMap.get(localOutfit.id);
+      if (!cloudMatch || localOutfit.updatedAt > cloudMatch.updatedAt) {
         await syncOutfitToSupabase(localOutfit);
       }
     }
 
-    // 2. Pull down any cloud outfits saved from other devices
+    // 2. Pull down any cloud outfits saved from other devices (when missing or newer in cloud)
     if (cloudOutfits.length > 0) {
       const tx = db.transaction('outfits', 'readwrite');
       for (const o of cloudOutfits) {
-        await tx.objectStore('outfits').put(o);
+        const localMatch = localMap.get(o.id);
+        if (!localMatch || o.updatedAt >= localMatch.updatedAt) {
+          await tx.objectStore('outfits').put(o);
+        }
       }
       await tx.done;
 

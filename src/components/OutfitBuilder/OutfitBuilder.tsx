@@ -53,6 +53,20 @@ const getDefaultPositionForCategory = (category: string, indexInCategory: number
   }
 };
 
+// Resolve position for any garment on either the interactive Studio canvas or the Lookbook preview
+const resolveItemPosition = (
+  item: ClothingItem,
+  allOutfitItems: ClothingItem[],
+  positions?: Record<string, CanvasItemPosition>
+): CanvasItemPosition => {
+  if (positions && positions[item.id]) {
+    return positions[item.id];
+  }
+  const sameCatItems = allOutfitItems.filter((i) => i.category === item.category);
+  const index = sameCatItems.findIndex((i) => i.id === item.id);
+  return getDefaultPositionForCategory(item.category, Math.max(0, index));
+};
+
 export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
   items,
   outfits,
@@ -96,6 +110,13 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
       if (shoeItems[0]) companionIds.push(shoeItems[0].id);
       if (accessoryItems[0]) companionIds.push(accessoryItems[0].id);
       setSelectedItemIds(companionIds);
+      setCanvasPositions({});
+      setSelectedCanvasItemId(null);
+      setEditingOutfit(null);
+      setOutfitTitle('');
+      setOutfitOccasion('Daily Rotation');
+      setOutfitNotes('');
+      setActiveSubView('builder');
     } else if (selectedItemIds.length === 0 && items.length > 0) {
       // Default starting look
       const defaults: string[] = [];
@@ -114,7 +135,8 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
       .filter(Boolean) as ClothingItem[];
   }, [selectedItemIds, items]);
 
-  // Save Modal state
+  // Save / Edit Modal state
+  const [editingOutfit, setEditingOutfit] = useState<Outfit | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [outfitTitle, setOutfitTitle] = useState('');
   const [outfitOccasion, setOutfitOccasion] = useState('Daily Rotation');
@@ -122,12 +144,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
 
   // Position getter for an item
   const getItemPosition = (item: ClothingItem): CanvasItemPosition => {
-    if (canvasPositions[item.id]) {
-      return canvasPositions[item.id];
-    }
-    const sameCatItems = canvasItems.filter((i) => i.category === item.category);
-    const index = sameCatItems.findIndex((i) => i.id === item.id);
-    return getDefaultPositionForCategory(item.category, Math.max(0, index));
+    return resolveItemPosition(item, canvasItems, canvasPositions);
   };
 
   const updateItemPosition = (itemId: string, updates: Partial<CanvasItemPosition>) => {
@@ -318,7 +335,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
     setSelectedCanvasItemId(null);
   };
 
-  const handleConfirmSave = () => {
+  const handleConfirmSave = (saveAsNew: boolean = false) => {
     if (!outfitTitle.trim()) return;
 
     // Single slot fallbacks for backwards compatibility
@@ -332,6 +349,12 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
     const oShoe = selectedItemIds.find((id) => items.find((i) => i.id === id)?.category === 'shoes');
     const oAcc = selectedItemIds.find((id) => items.find((i) => i.id === id)?.category === 'accessories');
 
+    // Keep only positions for items currently in the outfit
+    const activePositions: Record<string, CanvasItemPosition> = {};
+    for (const item of canvasItems) {
+      activePositions[item.id] = getItemPosition(item);
+    }
+
     const slots: OutfitSlotAssignment = {
       itemIds: selectedItemIds,
       outerwearId: oOuter,
@@ -340,22 +363,26 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
       dressId: oDress,
       shoesId: oShoe,
       accessoryId: oAcc,
-      canvasPositions,
+      canvasPositions: activePositions,
     };
 
-    const newOutfit: Outfit = {
-      id: `outfit-${Date.now()}`,
+    const isUpdatingExisting = Boolean(editingOutfit && !saveAsNew);
+    const now = Date.now();
+    const savedOutfit: Outfit = {
+      id: isUpdatingExisting && editingOutfit ? editingOutfit.id : `outfit-${now}`,
       title: outfitTitle.trim(),
       occasion: outfitOccasion.trim() || undefined,
       notes: outfitNotes.trim() || undefined,
       slots,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: isUpdatingExisting && editingOutfit ? editingOutfit.createdAt : now,
+      updatedAt: now,
     };
 
-    onSaveOutfit(newOutfit);
+    onSaveOutfit(savedOutfit);
     setShowSaveModal(false);
+    setEditingOutfit(null);
     setOutfitTitle('');
+    setOutfitOccasion('Daily Rotation');
     setOutfitNotes('');
     setActiveSubView('lookbook');
 
@@ -387,11 +414,39 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
     }
 
     if (outfit?.slots?.canvasPositions) {
-      setCanvasPositions(outfit.slots.canvasPositions);
+      setCanvasPositions({ ...outfit.slots.canvasPositions });
     } else {
       setCanvasPositions({});
     }
+    setSelectedCanvasItemId(null);
+    setEditingOutfit(outfit);
+    setOutfitTitle(outfit.title);
+    setOutfitOccasion(outfit.occasion || '');
+    setOutfitNotes(outfit.notes || '');
     setActiveSubView('builder');
+  };
+
+  const handleExitEditMode = () => {
+    setEditingOutfit(null);
+    setOutfitTitle('');
+    setOutfitOccasion('Daily Rotation');
+    setOutfitNotes('');
+  };
+
+  const handleOpenSaveModal = () => {
+    if (editingOutfit && !outfitTitle.trim()) {
+      setOutfitTitle(editingOutfit.title);
+      setOutfitOccasion(editingOutfit.occasion || '');
+      setOutfitNotes(editingOutfit.notes || '');
+    }
+    setShowSaveModal(true);
+  };
+
+  const handleDeleteSavedOutfit = (id: string) => {
+    if (editingOutfit?.id === id) {
+      handleExitEditMode();
+    }
+    onDeleteOutfit(id);
   };
 
   const activeSelectedItem = selectedCanvasItemId
@@ -454,10 +509,10 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
             <button
               type="button"
               className="archival-btn-primary save-btn"
-              onClick={() => setShowSaveModal(true)}
+              onClick={handleOpenSaveModal}
               disabled={canvasItems.length === 0}
             >
-              <Save size={13} /> SAVE LOOK ({canvasItems.length})
+              <Save size={13} /> {editingOutfit ? `UPDATE LOOK (${canvasItems.length})` : `SAVE LOOK (${canvasItems.length})`}
             </button>
           </div>
         )}
@@ -474,6 +529,22 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
                 </span>
                 <span className="stage-hint font-mono">MULTI-SELECT ACTIVE • TAP TO RESIZE</span>
               </div>
+
+              {editingOutfit && (
+                <div className="editing-banner font-mono">
+                  <span className="editing-badge">
+                    EDITING: <strong>{editingOutfit.title}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="exit-edit-btn font-mono"
+                    onClick={handleExitEditMode}
+                    title="Stop editing this saved look and start a new one"
+                  >
+                    DETACH AS NEW
+                  </button>
+                </div>
+              )}
 
               {/* Freeform Canvas Plate */}
               <div
@@ -698,26 +769,65 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
                       <button
                         type="button"
                         className="delete-look-btn font-mono"
-                        onClick={() => onDeleteOutfit(outfit.id)}
+                        onClick={() => handleDeleteSavedOutfit(outfit.id)}
                         title="Delete look"
                       >
                         <Trash2 size={12} />
                       </button>
                     </div>
 
-                    {/* Miniature Horizontal Strip of Garment Cutouts */}
-                    <div className="look-garments-strip">
+                    {/* Miniature Studio Composite View */}
+                    <div
+                      className="look-composite-preview"
+                      onClick={() => loadOutfitToBuilder(outfit)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          loadOutfitToBuilder(outfit);
+                        }
+                      }}
+                      aria-label={`Open ${outfit.title} in Studio`}
+                    >
+                      <div className="canvas-grid-pattern" />
                       {outfitItems.length > 0 ? (
-                        outfitItems.map((item) => (
-                          <div key={item.id} className="look-mini-thumb" title={item.name}>
-                            <img src={item.imageUrl} alt={item.name} />
-                            <span className="mini-cat-tag font-mono">{item.category[0].toUpperCase()}</span>
-                          </div>
-                        ))
+                        outfitItems.map((item) => {
+                          const pos = resolveItemPosition(
+                            item,
+                            outfitItems,
+                            outfit.slots?.canvasPositions
+                          );
+                          return (
+                            <div
+                              key={item.id}
+                              className="look-preview-node"
+                              style={{
+                                left: `${pos.x}%`,
+                                top: `${pos.y}%`,
+                                transform: `translate(-50%, -50%) scale(${pos.scale})`,
+                                zIndex: pos.zIndex,
+                              }}
+                              title={item.name}
+                            >
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                className="look-preview-img"
+                                draggable={false}
+                              />
+                            </div>
+                          );
+                        })
                       ) : (
                         <div className="look-empty-thumb font-mono">
                           <span>PIECES ARCHIVED</span>
                         </div>
+                      )}
+                      {outfitItems.length > 0 && (
+                        <span className="look-piece-count font-mono">
+                          {outfitItems.length} {outfitItems.length === 1 ? 'PIECE' : 'PIECES'}
+                        </span>
                       )}
                     </div>
 
@@ -725,14 +835,14 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
 
                     <div className="look-card-footer">
                       <span className="look-date font-mono">
-                        {new Date(outfit.createdAt).toLocaleDateString()}
+                        {new Date(outfit.updatedAt || outfit.createdAt).toLocaleDateString()}
                       </span>
                       <button
                         type="button"
                         className="load-builder-btn font-mono"
                         onClick={() => loadOutfitToBuilder(outfit)}
                       >
-                        LOAD IN STUDIO →
+                        OPEN IN STUDIO →
                       </button>
                     </div>
                   </article>
@@ -770,16 +880,22 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
               <X size={20} />
             </button>
 
-            <span className="archival-overline text-accent">LOOK ARCHIVE ENTRY</span>
-            <h2 className="modal-title">Catalog Ensemble</h2>
+            <span className="archival-overline text-accent">
+              {editingOutfit ? 'LOOK ARCHIVE UPDATE' : 'LOOK ARCHIVE ENTRY'}
+            </span>
+            <h2 className="modal-title">
+              {editingOutfit ? 'Update Ensemble' : 'Catalog Ensemble'}
+            </h2>
             <p className="modal-subtitle">
-              Document this composite look ({canvasItems.length} pieces) into your personal wardrobe lookbook.
+              {editingOutfit
+                ? `Save changes to "${editingOutfit.title}" (${canvasItems.length} pieces) in your personal wardrobe lookbook.`
+                : `Document this composite look (${canvasItems.length} pieces) into your personal wardrobe lookbook.`}
             </p>
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleConfirmSave();
+                handleConfirmSave(false);
               }}
               className="outfit-save-form"
             >
@@ -826,12 +942,22 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
                 >
                   CANCEL
                 </button>
+                {editingOutfit && (
+                  <button
+                    type="button"
+                    className="archival-btn-secondary"
+                    onClick={() => handleConfirmSave(true)}
+                    disabled={!outfitTitle.trim()}
+                  >
+                    SAVE AS NEW
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="archival-btn-primary"
                   disabled={!outfitTitle.trim()}
                 >
-                  <Check size={12} /> CONFIRM REGISTRATION
+                  <Check size={12} /> {editingOutfit ? 'UPDATE LOOK' : 'CONFIRM REGISTRATION'}
                 </button>
               </div>
             </form>

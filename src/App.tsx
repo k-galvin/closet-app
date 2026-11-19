@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { ClothingItem, Collection, Outfit, ViewTab } from './types';
 import {
   getAllItems,
   getAllCollections,
   getAllOutfits,
+  getNextCatalogNumber,
   saveItem,
   deleteItem,
   saveCollection,
@@ -98,8 +99,8 @@ export function App() {
     setIsSettingsOpen(false);
   };
 
-  // Next catalog code helper (e.g. ARC-CLO-009)
-  const nextCatalogNumber = `ARC-CLO-${String(items.length + 1).padStart(3, '0')}`;
+  // Next unique catalog code helper (never collides with existing codes after deletions)
+  const nextCatalogNumber = useMemo(() => getNextCatalogNumber(items), [items]);
 
   // Item handlers
   const handleAcquire = async (newItem: ClothingItem) => {
