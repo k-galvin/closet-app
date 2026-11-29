@@ -35,6 +35,8 @@ export interface CanvasItemPosition {
   zIndex: number;
 }
 
+export type DayOfWeek = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
 export interface OutfitSlotAssignment {
   topId?: string;
   bottomId?: string;
@@ -44,6 +46,7 @@ export interface OutfitSlotAssignment {
   accessoryId?: string;
   itemIds?: string[];
   canvasPositions?: Record<string, CanvasItemPosition>;
+  scheduledDays?: DayOfWeek[];
 }
 
 export interface Outfit {
@@ -66,4 +69,4 @@ export interface Collection {
   updatedAt: number;
 }
 
-export type ViewTab = 'closet' | 'outfits' | 'collections';
+export type ViewTab = 'closet' | 'studio' | 'outfits' | 'collections';

@@ -1,0 +1,442 @@
+@use "../../styles/colors";
+
+.outfits-page-container {
+  display: flex;
+  flex-direction: column;
+  padding: 2.5rem 3rem 6rem;
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+
+  @media (max-width: 900px) {
+    padding: 1.25rem 0.85rem 7rem;
+  }
+}
+
+.outfits-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 1px solid rgba(colors.$primary-black, 0.08);
+  padding-bottom: 1.5rem;
+  margin-bottom: 2rem;
+  gap: 1rem;
+
+  @media (max-width: 640px) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+  }
+
+  .view-title {
+    font-size: 2.25rem;
+    font-weight: 800;
+    margin: 0;
+    letter-spacing: -0.03em;
+    color: colors.$text-black;
+    line-height: 1;
+
+    @media (max-width: 640px) {
+      font-size: 1.75rem;
+    }
+  }
+
+  .outfits-count {
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    color: colors.$text-light-gray;
+  }
+
+  .new-look-btn {
+    padding: 0.65rem 1.2rem;
+  }
+}
+
+// Section headers
+.section-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+
+  .section-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .section-overline {
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: rgba(colors.$primary-black, 0.55);
+    font-weight: 700;
+  }
+
+  .clear-week-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: none;
+    border: 1px solid rgba(colors.$primary-black, 0.12);
+    padding: 0.3rem 0.6rem;
+    font-size: 8px;
+    letter-spacing: 0.14em;
+    color: colors.$text-medium-gray;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      border-color: colors.$error-red;
+      color: colors.$error-red;
+    }
+  }
+}
+
+// Weekly Schedule Strip
+.weekly-schedule-section {
+  margin-bottom: 3rem;
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+
+  @media (max-width: 1050px) {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.35rem;
+    -webkit-overflow-scrolling: touch;
+
+    .day-slot-card {
+      flex: 0 0 142px;
+      scroll-snap-align: start;
+    }
+  }
+}
+
+.day-slot-card {
+  background: colors.$white;
+  border: 1px solid rgba(colors.$primary-black, 0.08);
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &.is-today {
+    border-color: rgba(colors.$accent-blue, 0.45);
+    box-shadow: 0 4px 16px -6px rgba(0, 71, 171, 0.12);
+  }
+
+  .day-slot-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    font-weight: 700;
+    color: colors.$text-black;
+
+    .day-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .today-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: colors.$accent-blue;
+    }
+
+    .day-status-empty {
+      opacity: 0.25;
+      font-weight: 400;
+    }
+
+    .day-clear-btn {
+      background: none;
+      border: none;
+      padding: 0.15rem;
+      color: colors.$text-light-gray;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+
+      &:hover {
+        color: colors.$error-red;
+      }
+    }
+  }
+
+  .day-preview-plate {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 4.8;
+    background: #fdfdfd;
+    border: 1px solid rgba(colors.$primary-black, 0.05);
+    overflow: hidden;
+    cursor: pointer;
+
+    &:hover {
+      border-color: rgba(colors.$accent-blue, 0.35);
+    }
+
+    .canvas-grid-pattern {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.06;
+      background-image: radial-gradient(colors.$accent-blue 0.8px, transparent 0.8px);
+      background-size: 12px 12px;
+    }
+
+    .day-preview-node {
+      position: absolute;
+      width: 34%;
+      height: 37.5%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+
+      .day-preview-img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.08));
+        display: block;
+      }
+    }
+  }
+
+  .day-slot-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.35rem;
+    padding-top: 0.15rem;
+
+    .day-outfit-name {
+      font-size: 10px;
+      font-weight: 600;
+      color: colors.$text-black;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .day-outfit-pieces {
+      font-size: 7.5px;
+      letter-spacing: 0.12em;
+      color: colors.$text-light-gray;
+    }
+
+    .day-swap-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 7.5px;
+      letter-spacing: 0.12em;
+      color: colors.$accent-blue;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .day-empty-assign-btn {
+    width: 100%;
+    aspect-ratio: 4 / 4.8;
+    background: #fafafa;
+    border: 1px dashed rgba(colors.$primary-black, 0.14);
+    color: rgba(colors.$primary-black, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 8px;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover:not(:disabled) {
+      border-color: colors.$accent-blue;
+      color: colors.$accent-blue;
+      background: rgba(colors.$accent-blue, 0.03);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+}
+
+// Lookbook Grid (reuses Archival plate styling)
+.lookbook-section {
+  .lookbook-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2rem;
+    width: 100%;
+
+    @media (max-width: 1100px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 640px) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+  }
+}
+
+.card-day-pills {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+
+  .day-pill {
+    background: colors.$white;
+    border: 1px solid rgba(colors.$primary-black, 0.1);
+    color: rgba(colors.$primary-black, 0.45);
+    font-size: 8px;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    padding: 0.35rem 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      border-color: rgba(colors.$accent-blue, 0.45);
+      color: colors.$accent-blue;
+    }
+
+    &.active {
+      background: colors.$accent-blue;
+      border-color: colors.$accent-blue;
+      color: colors.$white;
+      font-weight: 700;
+    }
+  }
+}
+
+// Day Picker Dialog Content
+.day-picker-dialog {
+  max-width: 640px;
+
+  .picker-outfits-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    max-height: 52vh;
+    overflow-y: auto;
+    padding: 0.25rem 0;
+    margin-bottom: 1.25rem;
+
+    @media (max-width: 560px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .picker-outfit-option {
+    background: colors.$white;
+    border: 1px solid rgba(colors.$primary-black, 0.1);
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+
+    &:hover {
+      border-color: rgba(colors.$accent-blue, 0.5);
+    }
+
+    &.selected {
+      border-color: colors.$accent-blue;
+      box-shadow: 0 0 0 1px colors.$accent-blue;
+      background: rgba(colors.$accent-blue, 0.03);
+    }
+
+    .picker-preview-plate {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 4.5;
+      background: #fdfdfd;
+      border: 1px solid rgba(colors.$primary-black, 0.05);
+      overflow: hidden;
+
+      .canvas-grid-pattern {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.06;
+        background-image: radial-gradient(colors.$accent-blue 0.8px, transparent 0.8px);
+        background-size: 12px 12px;
+      }
+
+      .picker-preview-node {
+        position: absolute;
+        width: 34%;
+        height: 37.5%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+
+        .picker-preview-img {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          display: block;
+        }
+      }
+    }
+
+    .picker-outfit-label {
+      font-size: 8px;
+      letter-spacing: 0.1em;
+      color: colors.$text-black;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+  }
+
+  .picker-footer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+  }
+}

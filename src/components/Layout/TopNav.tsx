@@ -27,27 +27,39 @@ export const TopNav: React.FC<TopNavProps> = ({
           <span className="brand-sub">WARDROBE</span>
         </div>
 
-        <nav className="desktop-nav-tabs">
+        <nav className="desktop-nav-tabs" aria-label="Primary Navigation">
           <button
             type="button"
             className={`desktop-tab ${activeTab === 'closet' ? 'active' : ''}`}
             onClick={() => onTabChange('closet')}
+            aria-current={activeTab === 'closet' ? 'page' : undefined}
           >
             inventory
             <div className="tab-underline" />
           </button>
           <button
             type="button"
-            className={`desktop-tab ${activeTab === 'outfits' ? 'active' : ''}`}
-            onClick={() => onTabChange('outfits')}
+            className={`desktop-tab ${activeTab === 'studio' ? 'active' : ''}`}
+            onClick={() => onTabChange('studio')}
+            aria-current={activeTab === 'studio' ? 'page' : undefined}
           >
             mix & match
             <div className="tab-underline" />
           </button>
           <button
             type="button"
+            className={`desktop-tab ${activeTab === 'outfits' ? 'active' : ''}`}
+            onClick={() => onTabChange('outfits')}
+            aria-current={activeTab === 'outfits' ? 'page' : undefined}
+          >
+            outfits
+            <div className="tab-underline" />
+          </button>
+          <button
+            type="button"
             className={`desktop-tab ${activeTab === 'collections' ? 'active' : ''}`}
             onClick={() => onTabChange('collections')}
+            aria-current={activeTab === 'collections' ? 'page' : undefined}
           >
             collections
             <div className="tab-underline" />

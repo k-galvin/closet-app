@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Session } from '@supabase/supabase-js';
-import { ClothingItem, Collection, Outfit, ViewTab } from './types';
+import { ClothingItem, Collection, DayOfWeek, Outfit, ViewTab } from './types';
 import {
   getAllItems,
   getAllCollections,
@@ -22,6 +22,7 @@ import { MobileTabBar } from './components/Layout/MobileTabBar';
 import { ClosetView } from './components/Closet/ClosetView';
 import { ItemDetailModal } from './components/Closet/ItemDetailModal';
 import { OutfitBuilder } from './components/OutfitBuilder/OutfitBuilder';
+import { OutfitsView } from './components/Outfits/OutfitsView';
 import { CollectionsView } from './components/Collections/CollectionsView';
 import { AcquireModal } from './components/Acquire/AcquireModal';
 import { SettingsModal } from './components/Settings/SettingsModal';
@@ -44,6 +45,7 @@ export function App() {
   const [isAcquireOpen, setIsAcquireOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [itemForBuilder, setItemForBuilder] = useState<ClothingItem | null>(null);
+  const [outfitToEdit, setOutfitToEdit] = useState<Outfit | null>(null);
 
   // Load database items on start
   const refreshData = useCallback(async () => {
@@ -174,20 +176,91 @@ export function App() {
   };
 
   // Outfit handlers
-  const handleSaveOutfit = async (newOutfit: Outfit) => {
+  const handleSaveOutfit = async (newOutfit: Outfit, navigateToOutfits: boolean = true) => {
     await saveOutfit(newOutfit);
     await refreshData();
+    setOutfitToEdit(null);
+    if (navigateToOutfits) {
+      setActiveTab('outfits');
+    }
   };
 
   const handleDeleteOutfit = async (id: string) => {
+    if (outfitToEdit?.id === id) {
+      setOutfitToEdit(null);
+    }
     await deleteOutfit(id);
     await refreshData();
   };
 
+  const handleAssignOutfitToDay = async (day: DayOfWeek, outfitId: string | null) => {
+    const now = Date.now();
+    const toUpdate: Outfit[] = [];
+
+    for (const outfit of outfits) {
+      const currentDays = outfit.slots?.scheduledDays || [];
+      const hasDay = currentDays.includes(day);
+
+      if (outfitId && outfit.id === outfitId) {
+        if (!hasDay) {
+          toUpdate.push({
+            ...outfit,
+            slots: {
+              ...outfit.slots,
+              scheduledDays: [...currentDays, day],
+            },
+            updatedAt: now,
+          });
+        }
+      } else if (hasDay) {
+        toUpdate.push({
+          ...outfit,
+          slots: {
+            ...outfit.slots,
+            scheduledDays: currentDays.filter((d) => d !== day),
+          },
+          updatedAt: now,
+        });
+      }
+    }
+
+    if (toUpdate.length > 0) {
+      await Promise.all(toUpdate.map((o) => saveOutfit(o)));
+      await refreshData();
+    }
+  };
+
+  const handleClearWeeklySchedule = async () => {
+    const now = Date.now();
+    const scheduled = outfits.filter((o) => (o.slots?.scheduledDays?.length || 0) > 0);
+    if (scheduled.length === 0) return;
+
+    await Promise.all(
+      scheduled.map((o) =>
+        saveOutfit({
+          ...o,
+          slots: {
+            ...o.slots,
+            scheduledDays: [],
+          },
+          updatedAt: now,
+        })
+      )
+    );
+    await refreshData();
+  };
+
+  const handleOpenOutfitInStudio = (outfit: Outfit) => {
+    setItemForBuilder(null);
+    setOutfitToEdit(outfit);
+    setActiveTab('studio');
+  };
+
   const handleSendToOutfitBuilder = (item: ClothingItem) => {
+    setOutfitToEdit(null);
     setItemForBuilder(item);
     setSelectedItem(null);
-    setActiveTab('outfits');
+    setActiveTab('studio');
   };
 
   // Seed / Export handlers
@@ -263,13 +336,30 @@ export function App() {
             />
           )}
 
-          {activeTab === 'outfits' && (
+          {activeTab === 'studio' && (
             <OutfitBuilder
               items={items}
-              outfits={outfits}
               initialSlotItem={itemForBuilder}
+              initialEditingOutfit={outfitToEdit}
+              onClearEditingOutfit={() => setOutfitToEdit(null)}
               onSaveOutfit={handleSaveOutfit}
+            />
+          )}
+
+          {activeTab === 'outfits' && (
+            <OutfitsView
+              items={items}
+              outfits={outfits}
+              onOpenInStudio={handleOpenOutfitInStudio}
+              onCreateNewOutfit={() => {
+                setOutfitToEdit(null);
+                setItemForBuilder(null);
+                setActiveTab('studio');
+              }}
+              onSaveOutfit={(updated) => handleSaveOutfit(updated, false)}
               onDeleteOutfit={handleDeleteOutfit}
+              onAssignOutfitToDay={handleAssignOutfitToDay}
+              onClearWeeklySchedule={handleClearWeeklySchedule}
             />
           )}
 
@@ -292,7 +382,6 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenAcquire={() => setIsAcquireOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Modals */}

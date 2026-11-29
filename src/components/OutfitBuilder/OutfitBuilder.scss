@@ -138,6 +138,11 @@
 
   .icon-btn {
     padding: 0.6rem 0.75rem;
+
+    &.has-details {
+      border-color: rgba(colors.$accent-blue, 0.45);
+      color: colors.$accent-blue;
+    }
   }
 
   .save-btn {
@@ -245,6 +250,13 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       min-width: 0;
+    }
+
+    .editing-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
     }
 
     .exit-edit-btn {

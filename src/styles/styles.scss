@@ -252,6 +252,73 @@ html, body {
   }
 }
 
+// Native <dialog> modal styling (top-layer, backdrop scroll containment)
+dialog.archival-native-dialog {
+  border: 1px solid rgba(colors.$primary-black, 0.12);
+  background: colors.$white;
+  padding: 0;
+  width: min(92vw, 520px);
+  max-height: 88vh;
+  box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.16);
+  color: colors.$text-black;
+  margin: auto;
+
+  &:modal {
+    overscroll-behavior: contain;
+  }
+
+  &::backdrop {
+    background: rgba(colors.$primary-black, 0.35);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .native-dialog-body {
+    position: relative;
+    padding: 2rem;
+
+    @media (max-width: 640px) {
+      padding: 1.35rem;
+    }
+  }
+
+  .close-modal-btn {
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    background: none;
+    border: none;
+    color: colors.$text-light-gray;
+    cursor: pointer;
+    padding: 0.35rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.15s ease;
+
+    &:hover {
+      color: colors.$text-black;
+    }
+  }
+
+  .modal-title {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0.3rem 0 0.4rem;
+    color: colors.$text-black;
+  }
+
+  .modal-subtitle {
+    font-size: 12.5px;
+    color: colors.$text-medium-gray;
+    margin: 0 0 1.4rem;
+    line-height: 1.45;
+  }
+}
+
 // Subtle grid blueprint background pattern (like Archival)
 .blueprint-subtle {
   background-image: radial-gradient(rgba(0, 71, 171, 0.08) 0.8px, transparent 0.8px);

@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.production
 .vercel
+
+# Local agent memory / style rules
+.agents/
