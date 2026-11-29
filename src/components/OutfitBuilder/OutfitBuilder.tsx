@@ -142,6 +142,17 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({
   const [outfitOccasion, setOutfitOccasion] = useState('Daily Rotation');
   const [outfitNotes, setOutfitNotes] = useState('');
 
+  // Always start at the top when opening Mix & Match or switching between Studio Canvas & Lookbook
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const rafId = requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeSubView]);
+
   // Position getter for an item
   const getItemPosition = (item: ClothingItem): CanvasItemPosition => {
     return resolveItemPosition(item, canvasItems, canvasPositions);

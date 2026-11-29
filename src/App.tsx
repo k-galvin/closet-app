@@ -92,6 +92,17 @@ export function App() {
     }
   }, [isAuthLoading, session, isLocalOnlyMode, refreshData]);
 
+  // Reset scroll to top whenever switching top-level tabs (fixes mobile Safari retaining previous tab's scroll offset)
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const rafId = requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab]);
+
   const handleSignOut = async () => {
     await signOutSupabase();
     setSession(null);
