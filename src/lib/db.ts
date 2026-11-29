@@ -618,19 +618,50 @@ export const toggleItemInCollection = async (collectionId: string, itemId: strin
 };
 
 const OUTFITS_BACKUP_KEY = 'archival_outfits_mirror_v1';
+const DELETED_OUTFITS_KEY = 'archival_closet_deleted_outfit_ids_v1';
+
+export const getDeletedOutfitIds = (): Set<string> => {
+  try {
+    const raw = localStorage.getItem(DELETED_OUTFITS_KEY);
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set();
+  }
+};
+
+export const markOutfitAsDeleted = (id: string): void => {
+  try {
+    const set = getDeletedOutfitIds();
+    set.add(id);
+    localStorage.setItem(DELETED_OUTFITS_KEY, JSON.stringify([...set]));
+  } catch {}
+};
 
 // Outfit Operations (Multi-Tier: IndexedDB + localStorage mirror + Supabase Cloud Sync)
 export const getAllOutfits = async (): Promise<Outfit[]> => {
   await initDB();
   const db = await getDB();
-  let localOutfits = await db.getAll('outfits');
+  const deletedIds = getDeletedOutfitIds();
 
-  // If local IndexedDB is empty, check localStorage backup
+  // Purge any tombstoned outfits lingering in local IndexedDB
+  const initialLocal = await db.getAll('outfits');
+  const toPurgeLocally = initialLocal.filter((o) => deletedIds.has(o.id));
+  if (toPurgeLocally.length > 0) {
+    const purgeTx = db.transaction('outfits', 'readwrite');
+    for (const o of toPurgeLocally) {
+      await purgeTx.objectStore('outfits').delete(o.id);
+    }
+    await purgeTx.done;
+  }
+
+  let localOutfits = initialLocal.filter((o) => !deletedIds.has(o.id));
+
+  // If local IndexedDB is empty, check localStorage backup (excluding tombstoned IDs)
   if (localOutfits.length === 0) {
     try {
       const raw = localStorage.getItem(OUTFITS_BACKUP_KEY);
       if (raw) {
-        const mirrored: Outfit[] = JSON.parse(raw);
+        const mirrored: Outfit[] = JSON.parse(raw).filter((o: Outfit) => !deletedIds.has(o.id));
         if (mirrored.length > 0) {
           const tx = db.transaction('outfits', 'readwrite');
           for (const o of mirrored) {
@@ -646,21 +677,30 @@ export const getAllOutfits = async (): Promise<Outfit[]> => {
   // Automatic 2-way sync with Supabase cloud table (enables iPhone <-> Mac sync)
   try {
     const cloudOutfits = await fetchSupabaseOutfits();
-    const cloudMap = new Map(cloudOutfits.map((c) => [c.id, c]));
+
+    // Retry deleting any cloud outfits that match locally deleted IDs
+    for (const c of cloudOutfits) {
+      if (deletedIds.has(c.id)) {
+        deleteOutfitFromSupabase(c.id).catch(() => {});
+      }
+    }
+
+    const validCloudOutfits = cloudOutfits.filter((c) => !deletedIds.has(c.id));
+    const cloudMap = new Map(validCloudOutfits.map((c) => [c.id, c]));
     const localMap = new Map(localOutfits.map((l) => [l.id, l]));
 
     // 1. Push any local outfits that aren't yet in Supabase table or have newer edits
     for (const localOutfit of localOutfits) {
       const cloudMatch = cloudMap.get(localOutfit.id);
-      if (!cloudMatch || localOutfit.updatedAt > cloudMatch.updatedAt) {
+      if ((!cloudMatch || localOutfit.updatedAt > cloudMatch.updatedAt) && !deletedIds.has(localOutfit.id)) {
         await syncOutfitToSupabase(localOutfit);
       }
     }
 
     // 2. Pull down any cloud outfits saved from other devices (when missing or newer in cloud)
-    if (cloudOutfits.length > 0) {
+    if (validCloudOutfits.length > 0) {
       const tx = db.transaction('outfits', 'readwrite');
-      for (const o of cloudOutfits) {
+      for (const o of validCloudOutfits) {
         const localMatch = localMap.get(o.id);
         if (!localMatch || o.updatedAt >= localMatch.updatedAt) {
           await tx.objectStore('outfits').put(o);
@@ -668,7 +708,7 @@ export const getAllOutfits = async (): Promise<Outfit[]> => {
       }
       await tx.done;
 
-      localOutfits = await db.getAll('outfits');
+      localOutfits = (await db.getAll('outfits')).filter((o) => !deletedIds.has(o.id));
     }
   } catch {
     // Offline mode: proceed with local outfits
@@ -683,6 +723,13 @@ export const getAllOutfits = async (): Promise<Outfit[]> => {
 };
 
 export const saveOutfit = async (outfit: Outfit): Promise<void> => {
+  // If outfit was previously deleted, un-delete it
+  const deletedIds = getDeletedOutfitIds();
+  if (deletedIds.has(outfit.id)) {
+    deletedIds.delete(outfit.id);
+    localStorage.setItem(DELETED_OUTFITS_KEY, JSON.stringify([...deletedIds]));
+  }
+
   // 1. Save to local IndexedDB
   const db = await getDB();
   await db.put('outfits', outfit);
@@ -703,11 +750,14 @@ export const saveOutfit = async (outfit: Outfit): Promise<void> => {
 };
 
 export const deleteOutfit = async (id: string): Promise<void> => {
-  // 1. Delete from local IndexedDB
+  // 1. Mark as permanently deleted in local tombstone registry so it never resurrects on reload
+  markOutfitAsDeleted(id);
+
+  // 2. Delete from local IndexedDB
   const db = await getDB();
   await db.delete('outfits', id);
 
-  // 2. Delete from localStorage mirror
+  // 3. Delete from localStorage mirror
   try {
     const raw = localStorage.getItem(OUTFITS_BACKUP_KEY);
     if (raw) {
@@ -717,7 +767,7 @@ export const deleteOutfit = async (id: string): Promise<void> => {
     }
   } catch {}
 
-  // 3. Delete from Supabase cloud
+  // 4. Delete from Supabase cloud
   try {
     await deleteOutfitFromSupabase(id);
   } catch {}
@@ -726,6 +776,7 @@ export const deleteOutfit = async (id: string): Promise<void> => {
 // Reset to sample catalog
 export const resetToSeedData = async (): Promise<void> => {
   localStorage.removeItem(DELETED_ITEMS_KEY);
+  localStorage.removeItem(DELETED_OUTFITS_KEY);
   localStorage.removeItem(DEMO_PURGED_FLAG);
 
   const db = await getDB();
