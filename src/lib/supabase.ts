@@ -390,6 +390,141 @@ export const uploadDataUrlToSupabase = async (
   }
 };
 
+// Extract the object path inside a Supabase Storage bucket from a public URL
+export const extractStoragePathFromUrl = (
+  url: string,
+  bucketName: string = 'closet-images'
+): string | null => {
+  if (!url || !isCloudUrl(url)) return null;
+  const marker = `/storage/v1/object/public/${bucketName}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = url.slice(idx + marker.length).split('?')[0];
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+};
+
+// Delete a single storage image by its public URL (best-effort)
+export const deleteStorageImageByUrl = async (
+  url: string,
+  bucketName: string = 'closet-images'
+): Promise<boolean> => {
+  const path = extractStoragePathFromUrl(url, bucketName);
+  if (!path) return false;
+  const client = await getAuthenticatedClient();
+  if (!client) return false;
+
+  try {
+    const { error } = await client.storage.from(bucketName).remove([path]);
+    return !error;
+  } catch {
+    return false;
+  }
+};
+
+// Find all image files in closet-images/items/ that are not referenced by any cloud or local closet item
+export const findOrphanedStorageImages = async (
+  localItems: ClothingItem[],
+  bucketName: string = 'closet-images'
+): Promise<{ orphanedPaths: string[]; totalFiles: number; error?: string }> => {
+  const client = await getAuthenticatedClient();
+  if (!client) {
+    return {
+      orphanedPaths: [],
+      totalFiles: 0,
+      error: 'Authentication required. Sign in with your Supabase account to audit storage.',
+    };
+  }
+
+  try {
+    // Combine cloud items + local items so we never flag a photo still used on any device
+    const { data: cloudRows, error: tableError } = await client
+      .from('closet_items')
+      .select('image_url');
+    if (tableError) {
+      return { orphanedPaths: [], totalFiles: 0, error: tableError.message };
+    }
+
+    const referencedPaths = new Set<string>();
+    const addRef = (url?: string | null) => {
+      if (!url) return;
+      const path = extractStoragePathFromUrl(url, bucketName);
+      if (path) referencedPaths.add(path);
+    };
+
+    for (const row of cloudRows || []) addRef(row.image_url);
+    for (const item of localItems) addRef(item.imageUrl);
+
+    // Paginate through all files in items/
+    const allPaths: string[] = [];
+    const pageSize = 100;
+    let offset = 0;
+
+    while (true) {
+      const { data: files, error: listError } = await client.storage
+        .from(bucketName)
+        .list('items', { limit: pageSize, offset });
+
+      if (listError) {
+        return { orphanedPaths: [], totalFiles: allPaths.length, error: listError.message };
+      }
+      if (!files || files.length === 0) break;
+
+      for (const file of files) {
+        if (!file.name || file.name === '.emptyFolderPlaceholder' || file.id === null) continue;
+        allPaths.push(`items/${file.name}`);
+      }
+
+      if (files.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    const orphanedPaths = allPaths.filter((p) => !referencedPaths.has(p));
+    return { orphanedPaths, totalFiles: allPaths.length };
+  } catch (err) {
+    return {
+      orphanedPaths: [],
+      totalFiles: 0,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+};
+
+// Permanently delete a list of storage object paths in batches
+export const deleteStorageImages = async (
+  paths: string[],
+  bucketName: string = 'closet-images'
+): Promise<{ deletedCount: number; error?: string }> => {
+  if (paths.length === 0) return { deletedCount: 0 };
+  const client = await getAuthenticatedClient();
+  if (!client) {
+    return { deletedCount: 0, error: 'Authentication required to delete storage files.' };
+  }
+
+  let deletedCount = 0;
+  const batchSize = 50;
+
+  try {
+    for (let i = 0; i < paths.length; i += batchSize) {
+      const batch = paths.slice(i, i + batchSize);
+      const { error } = await client.storage.from(bucketName).remove(batch);
+      if (error) {
+        return { deletedCount, error: error.message };
+      }
+      deletedCount += batch.length;
+    }
+    return { deletedCount };
+  } catch (err) {
+    return {
+      deletedCount,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+};
+
 // Sync item metadata to Supabase closet_items table if available
 export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<boolean> => {
   const client = await getAuthenticatedClient();

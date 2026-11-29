@@ -28,6 +28,8 @@ import {
   isCloudUrl,
   uploadDataUrlToSupabase,
   syncClothingItemToSupabase,
+  findOrphanedStorageImages,
+  deleteStorageImages,
 } from '../../lib/supabase';
 import { saveItem, purgeDemoItems } from '../../lib/db';
 import './SettingsModal.scss';
@@ -68,6 +70,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Batch sync state
   const [isBatchSyncing, setIsBatchSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState<string | null>(null);
+
+  // Orphaned storage cleanup state
+  const [isCleaningStorage, setIsCleaningStorage] = useState(false);
+  const [cleanupStatus, setCleanupStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -148,6 +154,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         lastError ? ` (${lastError})` : ''
       }`
     );
+  };
+
+  const handleCleanupUnusedPhotos = async () => {
+    setIsCleaningStorage(true);
+    setCleanupStatus('Scanning Supabase Storage for unused photos...');
+
+    const audit = await findOrphanedStorageImages(items);
+    if (audit.error) {
+      setCleanupStatus(`Scan failed: ${audit.error}`);
+      setIsCleaningStorage(false);
+      return;
+    }
+
+    if (audit.orphanedPaths.length === 0) {
+      setCleanupStatus(`✓ Storage is clean — 0 unused photos found (${audit.totalFiles} files checked).`);
+      setIsCleaningStorage(false);
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Found ${audit.orphanedPaths.length} unused photo${
+        audit.orphanedPaths.length === 1 ? '' : 's'
+      } out of ${audit.totalFiles} files in Supabase Storage that are not attached to any closet item. Permanently delete them?`
+    );
+
+    if (!confirmed) {
+      setCleanupStatus(
+        `Scan complete: ${audit.orphanedPaths.length} unused photo${
+          audit.orphanedPaths.length === 1 ? '' : 's'
+        } found (none deleted).`
+      );
+      setIsCleaningStorage(false);
+      return;
+    }
+
+    setCleanupStatus(`Deleting ${audit.orphanedPaths.length} unused photos from Supabase Storage...`);
+    const result = await deleteStorageImages(audit.orphanedPaths);
+    if (result.error) {
+      setCleanupStatus(
+        `Deleted ${result.deletedCount} of ${audit.orphanedPaths.length} photos (error: ${result.error}).`
+      );
+    } else {
+      setCleanupStatus(
+        `✓ Cleaned up ${result.deletedCount} unused photo${
+          result.deletedCount === 1 ? '' : 's'
+        } from Supabase Storage!`
+      );
+    }
+    setIsCleaningStorage(false);
   };
 
   const cloudItemsCount = items.filter((item) => isCloudUrl(item.imageUrl)).length;
@@ -244,13 +299,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 className="archival-btn-secondary sync-all-btn font-mono"
                 onClick={handleSyncAllLocalItems}
-                disabled={isBatchSyncing}
+                disabled={isBatchSyncing || isCleaningStorage}
               >
                 <UploadCloud size={12} />
                 {isBatchSyncing ? 'SYNCING TO SUPABASE...' : 'SYNC ALL ITEMS & PHOTOS TO SUPABASE'}
               </button>
               {syncProgress && (
                 <span className="sync-progress-msg font-mono">{syncProgress}</span>
+              )}
+
+              <button
+                type="button"
+                className="archival-btn-secondary sync-all-btn font-mono"
+                onClick={handleCleanupUnusedPhotos}
+                disabled={isCleaningStorage || isBatchSyncing}
+              >
+                <Trash2 size={12} />
+                {isCleaningStorage ? 'CLEANING UP STORAGE...' : 'CLEAN UP UNUSED STORAGE PHOTOS'}
+              </button>
+              {cleanupStatus && (
+                <span className="sync-progress-msg font-mono">{cleanupStatus}</span>
               )}
             </div>
           </section>

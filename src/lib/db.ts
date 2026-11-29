@@ -4,6 +4,7 @@ import { INITIAL_ITEMS, INITIAL_COLLECTIONS, INITIAL_OUTFITS } from './seedData'
 import {
   syncClothingItemToSupabase,
   deleteClothingItemFromSupabase,
+  deleteStorageImageByUrl,
   fetchSupabaseItems,
   syncOutfitToSupabase,
   deleteOutfitFromSupabase,
@@ -412,6 +413,7 @@ export const saveItem = async (item: ClothingItem): Promise<void> => {
 
   const db = await getDB();
   const existingItems = (await db.getAll('items')).filter((i) => !deletedIds.has(i.id));
+  const previousItem = existingItems.find((other) => other.id === item.id);
   const candidateCode = (item.catalogNumber || '').trim().toUpperCase();
   const hasDuplicateCode =
     !candidateCode ||
@@ -426,6 +428,15 @@ export const saveItem = async (item: ClothingItem): Promise<void> => {
   await db.put('items', itemToSave);
   // Attempt background sync to Supabase table if configured
   syncClothingItemToSupabase(itemToSave).catch(() => {});
+
+  // If the item's photo was replaced, delete the old cloud image if no other item uses it
+  if (
+    previousItem?.imageUrl &&
+    previousItem.imageUrl !== itemToSave.imageUrl &&
+    !existingItems.some((other) => other.id !== item.id && other.imageUrl === previousItem.imageUrl)
+  ) {
+    deleteStorageImageByUrl(previousItem.imageUrl).catch(() => {});
+  }
 };
 
 export const deleteItem = async (id: string): Promise<void> => {
@@ -434,6 +445,13 @@ export const deleteItem = async (id: string): Promise<void> => {
 
   // 2. Remove from local IndexedDB
   const db = await getDB();
+  const allItemsBeforeDelete = await db.getAll('items');
+  const itemToDelete = allItemsBeforeDelete.find((i) => i.id === id);
+  const imageStillReferencedElsewhere = Boolean(
+    itemToDelete?.imageUrl &&
+      allItemsBeforeDelete.some((other) => other.id !== id && other.imageUrl === itemToDelete.imageUrl)
+  );
+
   const tx = db.transaction(['items', 'collections', 'outfits'], 'readwrite');
   await tx.objectStore('items').delete(id);
 
@@ -474,6 +492,9 @@ export const deleteItem = async (id: string): Promise<void> => {
   // 3. Await deletion from Supabase so it does not resurrect on refresh
   try {
     await deleteClothingItemFromSupabase(id);
+    if (itemToDelete?.imageUrl && !imageStillReferencedElsewhere) {
+      await deleteStorageImageByUrl(itemToDelete.imageUrl);
+    }
   } catch {
     // Offline or network error: tombstone prevents resurrection
   }

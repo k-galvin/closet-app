@@ -285,22 +285,27 @@ export function App() {
       />
 
       {/* Modals */}
-      <ItemDetailModal
-        item={selectedItem}
-        collections={collections}
-        onClose={() => setSelectedItem(null)}
-        onDelete={handleDeleteItem}
-        onUpdate={handleUpdateItem}
-        onToggleCollection={handleToggleCollection}
-        onSendToOutfitBuilder={handleSendToOutfitBuilder}
-      />
+      {selectedItem && (
+        <ItemDetailModal
+          key={selectedItem.id}
+          item={selectedItem}
+          collections={collections}
+          onClose={() => setSelectedItem(null)}
+          onDelete={handleDeleteItem}
+          onUpdate={handleUpdateItem}
+          onToggleCollection={handleToggleCollection}
+          onSendToOutfitBuilder={handleSendToOutfitBuilder}
+        />
+      )}
 
-      <AcquireModal
-        isOpen={isAcquireOpen}
-        onClose={() => setIsAcquireOpen(false)}
-        onAcquire={handleAcquire}
-        nextCatalogNumber={nextCatalogNumber}
-      />
+      {isAcquireOpen && (
+        <AcquireModal
+          isOpen={isAcquireOpen}
+          onClose={() => setIsAcquireOpen(false)}
+          onAcquire={handleAcquire}
+          nextCatalogNumber={nextCatalogNumber}
+        />
+      )}
 
       <SettingsModal
         isOpen={isSettingsOpen}

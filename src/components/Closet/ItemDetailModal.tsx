@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ClothingCategory, ClothingItem, Collection, Season } from '../../types';
 import {
   X,
@@ -69,6 +69,16 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [cloudSyncMsg, setCloudSyncMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Reset edit/delete/upload state whenever the active item changes or the modal closes
+  useEffect(() => {
+    setIsEditing(false);
+    setIsConfirmingDelete(false);
+    setEditedFile(null);
+    setIsSaving(false);
+    setIsSyncingCloud(false);
+    setCloudSyncMsg(null);
+  }, [item?.id]);
 
   if (!item) return null;
 
