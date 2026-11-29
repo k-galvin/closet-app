@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ClothingCategory, ClothingItem, Collection, Season } from '../../types';
+import { compareByYearAcquired } from '../../lib/db';
 import { ItemCard } from './ItemCard';
 import { Search, Sliders, X, Sparkles } from 'lucide-react';
 import './ClosetView.scss';
@@ -37,7 +38,7 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ClothingCategory | 'all'>('all');
   const [selectedSeason, setSelectedSeason] = useState<Season | 'all'>('all');
-  const [sortBy, setSortBy] = useState<'newest' | 'designer' | 'category'>('newest');
+  const [sortBy, setSortBy] = useState<'yearAcquired' | 'newest' | 'designer' | 'category'>('yearAcquired');
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
 
   // Filter & Sort Pipeline
@@ -52,7 +53,8 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
           const matchFabric = item.fabric?.toLowerCase().includes(q);
           const matchColor = item.color.toLowerCase().includes(q);
           const matchCode = item.catalogNumber.toLowerCase().includes(q);
-          if (!matchName && !matchDesigner && !matchFabric && !matchColor && !matchCode) {
+          const matchYear = item.yearAcquired ? String(item.yearAcquired).includes(q) : false;
+          if (!matchName && !matchDesigner && !matchFabric && !matchColor && !matchCode && !matchYear) {
             return false;
           }
         }
@@ -70,6 +72,7 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === 'yearAcquired') return compareByYearAcquired(a, b);
         if (sortBy === 'newest') return b.createdAt - a.createdAt;
         if (sortBy === 'designer') return (a.designer || '').localeCompare(b.designer || '');
         if (sortBy === 'category') return a.category.localeCompare(b.category);
@@ -173,10 +176,17 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
               <div className="options-row">
                 <button
                   type="button"
+                  className={`filter-btn ${sortBy === 'yearAcquired' ? 'selected' : ''}`}
+                  onClick={() => setSortBy('yearAcquired')}
+                >
+                  Year Acquired
+                </button>
+                <button
+                  type="button"
                   className={`filter-btn ${sortBy === 'newest' ? 'selected' : ''}`}
                   onClick={() => setSortBy('newest')}
                 >
-                  Recent First
+                  Recently Added
                 </button>
                 <button
                   type="button"

@@ -34,6 +34,7 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
   const [designer, setDesigner] = useState('');
   const [color, setColor] = useState('');
   const [fabric, setFabric] = useState('');
+  const [yearAcquired, setYearAcquired] = useState(String(new Date().getFullYear()));
   const [seasons, setSeasons] = useState<Season[]>(['fall', 'winter']);
   const [notes, setNotes] = useState('');
   const [imageDataUrl, setImageDataUrl] = useState<string>('');
@@ -86,6 +87,15 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
       }
     }
 
+    const parsedYear = Number.parseInt(yearAcquired.trim(), 10);
+    const validYear =
+      yearAcquired.trim().length === 4 &&
+      !Number.isNaN(parsedYear) &&
+      parsedYear >= 1900 &&
+      parsedYear <= new Date().getFullYear() + 1
+        ? parsedYear
+        : new Date().getFullYear();
+
     const newItem: ClothingItem = {
       id: `item-${Date.now()}`,
       name: name.trim(),
@@ -94,6 +104,7 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
       designer: designer.trim() || undefined,
       color: color.trim() || 'Monochrome',
       fabric: fabric.trim() || undefined,
+      yearAcquired: validYear,
       seasons: seasons.length > 0 ? seasons : ['fall', 'winter'],
       notes: notes.trim() || undefined,
       imageUrl: finalImageUrl,
@@ -256,15 +267,35 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
                 </div>
               </div>
 
-              <div className="form-group">
-                <label className="field-label font-mono">FABRIC COMPOSITION</label>
-                <input
-                  type="text"
-                  className="field-input"
-                  placeholder="e.g. 100% Cashmere, Cotton Poplin"
-                  value={fabric}
-                  onChange={(e) => setFabric(e.target.value)}
-                />
+              <div className="form-row-dual">
+                <div className="form-group">
+                  <label htmlFor="acquire-fabric" className="field-label font-mono">FABRIC COMPOSITION</label>
+                  <input
+                    id="acquire-fabric"
+                    name="fabric"
+                    type="text"
+                    className="field-input"
+                    placeholder="e.g. 100% Cashmere, Cotton Poplin"
+                    value={fabric}
+                    onChange={(e) => setFabric(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="acquire-year-acquired" className="field-label font-mono">YEAR ACQUIRED</label>
+                  <input
+                    id="acquire-year-acquired"
+                    name="yearAcquired"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{4}"
+                    maxLength={4}
+                    className="field-input font-mono"
+                    placeholder={`e.g. ${new Date().getFullYear()}`}
+                    value={yearAcquired}
+                    onChange={(e) => setYearAcquired(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                  />
+                </div>
               </div>
 
               {/* Seasons Selector */}

@@ -131,12 +131,15 @@ create table if not exists public.closet_items (
   designer text,
   color text,
   fabric text,
+  year_acquired integer,
   seasons text[],
   notes text,
   image_url text,
   created_at bigint,
   updated_at bigint
 );
+
+alter table public.closet_items add column if not exists year_acquired integer;
 
 alter table public.closet_items enable row level security;
 drop policy if exists "Allow public access to closet_items" on public.closet_items;
@@ -391,7 +394,7 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
   if (!client) return false;
 
   try {
-    const row = {
+    const baseRow = {
       id: item.id,
       catalog_number: item.catalogNumber,
       name: item.name,
@@ -407,8 +410,20 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
       updated_at: item.updatedAt,
     };
 
+    const row = {
+      ...baseRow,
+      year_acquired: item.yearAcquired ?? null,
+    };
+
     const { error } = await client.from('closet_items').upsert(row, { onConflict: 'id' });
     if (error) {
+      // Fallback if Supabase table hasn't had the year_acquired column migrated yet
+      if (error.message?.toLowerCase().includes('year_acquired')) {
+        const { error: fallbackError } = await client
+          .from('closet_items')
+          .upsert(baseRow, { onConflict: 'id' });
+        return !fallbackError;
+      }
       // If table does not exist or RLS blocks it, log silently
       return false;
     }
@@ -449,6 +464,9 @@ export const fetchSupabaseItems = async (): Promise<ClothingItem[]> => {
       designer: row.designer || undefined,
       color: row.color,
       fabric: row.fabric || undefined,
+      yearAcquired: row.year_acquired != null && !Number.isNaN(Number(row.year_acquired))
+        ? Number(row.year_acquired)
+        : undefined,
       seasons: row.seasons || [],
       notes: row.notes || undefined,
       imageUrl: row.image_url,

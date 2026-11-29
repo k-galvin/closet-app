@@ -21,6 +21,7 @@ export interface ClothingItem {
   imageUrl: string;
   notes?: string;
   fabric?: string;
+  yearAcquired?: number;
   catalogNumber: string; // e.g. "ARC-CLO-014"
   createdAt: number;
   updatedAt: number;

@@ -215,6 +215,59 @@ export const deduplicateCatalogNumbers = (
   return { items: resultItems, updated };
 };
 
+export const compareByYearAcquired = (a: ClothingItem, b: ClothingItem): number => {
+  const yearA = a.yearAcquired ?? 0;
+  const yearB = b.yearAcquired ?? 0;
+  if (yearA !== yearB) return yearB - yearA;
+  return b.createdAt - a.createdAt;
+};
+
+export const guessYearAcquired = (item: ClothingItem): number => {
+  const currentYear = new Date().getFullYear();
+
+  // 1. Check notes or name for an explicit 4-digit year (e.g. "2023", "bought 2024")
+  const textToScan = `${item.notes || ''} ${item.name || ''}`;
+  const yearMatches = textToScan.match(/\b(19[5-9]\d|20\d{2})\b/g);
+  if (yearMatches) {
+    for (const match of yearMatches) {
+      const parsed = Number.parseInt(match, 10);
+      if (parsed >= 1950 && parsed <= currentYear) {
+        return parsed;
+      }
+    }
+  }
+
+  // 2. Fallback to the year the garment was registered in the archive
+  if (item.createdAt) {
+    const createdYear = new Date(item.createdAt).getFullYear();
+    if (!Number.isNaN(createdYear) && createdYear >= 1950 && createdYear <= currentYear) {
+      return createdYear;
+    }
+  }
+
+  return currentYear;
+};
+
+export const backfillYearAcquired = (
+  items: ClothingItem[]
+): { items: ClothingItem[]; updated: ClothingItem[] } => {
+  const updated: ClothingItem[] = [];
+  const resultItems = items.map((item) => {
+    if (typeof item.yearAcquired === 'number' && !Number.isNaN(item.yearAcquired)) {
+      return item;
+    }
+    const guessed = guessYearAcquired(item);
+    const updatedItem: ClothingItem = {
+      ...item,
+      yearAcquired: guessed,
+      updatedAt: Date.now(),
+    };
+    updated.push(updatedItem);
+    return updatedItem;
+  });
+  return { items: resultItems, updated };
+};
+
 // Item Operations
 export const getAllItems = async (): Promise<ClothingItem[]> => {
   await initDB();
@@ -273,7 +326,11 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
       for (const item of validCloudItems) {
         const localMatch = localMap.get(item.id);
         if (!localMatch || item.updatedAt >= localMatch.updatedAt) {
-          await tx.objectStore('items').put(item);
+          const mergedItem: ClothingItem = {
+            ...item,
+            yearAcquired: item.yearAcquired ?? localMatch?.yearAcquired,
+          };
+          await tx.objectStore('items').put(mergedItem);
         }
       }
       await tx.done;
@@ -283,22 +340,29 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
   }
 
   const rawItems = (await db.getAll('items')).filter((i) => !deletedIds.has(i.id));
-  const { items, updated } = deduplicateCatalogNumbers(rawItems);
+  const { items: dedupedItems, updated: dedupUpdated } = deduplicateCatalogNumbers(rawItems);
+  const { items, updated: yearUpdated } = backfillYearAcquired(dedupedItems);
+
+  // Merge any items updated by catalog deduplication or yearAcquired backfill
+  const updatedMap = new Map<string, ClothingItem>();
+  for (const item of dedupUpdated) updatedMap.set(item.id, item);
+  for (const item of yearUpdated) updatedMap.set(item.id, item);
+  const updated = Array.from(updatedMap.values());
 
   if (updated.length > 0) {
-    const dedupTx = db.transaction('items', 'readwrite');
+    const normalizeTx = db.transaction('items', 'readwrite');
     for (const item of updated) {
-      await dedupTx.objectStore('items').put(item);
+      await normalizeTx.objectStore('items').put(item);
     }
-    await dedupTx.done;
+    await normalizeTx.done;
 
-    // Persist deduplicated catalog numbers to Supabase so all devices stay in sync
+    // Persist normalized catalog numbers & guessed acquisition years to Supabase
     await Promise.all(
       updated.map((item) => syncClothingItemToSupabase(item).catch(() => false))
     );
   }
 
-  return items.sort((a, b) => b.createdAt - a.createdAt);
+  return items.sort(compareByYearAcquired);
 };
 
 export const getItemById = async (id: string): Promise<ClothingItem | undefined> => {

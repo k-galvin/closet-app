@@ -15,7 +15,8 @@
       border-color: rgba(colors.$accent-blue, 0.3);
       box-shadow: 0 8px 24px -6px rgba(0, 71, 171, 0.08);
 
-      .plate-badge {
+      .plate-badge,
+      .plate-year-badge {
         color: colors.$accent-blue;
         border-color: rgba(colors.$accent-blue, 0.2);
       }
@@ -55,6 +56,20 @@
     position: absolute;
     top: 0.5rem;
     left: 0.5rem;
+    font-size: 7px;
+    letter-spacing: 0.15em;
+    padding: 2px 5px;
+    background: rgba(colors.$white, 0.9);
+    border: 1px solid rgba(colors.$primary-black, 0.06);
+    color: rgba(colors.$primary-black, 0.45);
+    z-index: 2;
+    transition: all 0.2s ease;
+  }
+
+  .plate-year-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
     font-size: 7px;
     letter-spacing: 0.15em;
     padding: 2px 5px;

@@ -56,6 +56,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [editedDesigner, setEditedDesigner] = useState('');
   const [editedColor, setEditedColor] = useState('');
   const [editedFabric, setEditedFabric] = useState('');
+  const [editedYearAcquired, setEditedYearAcquired] = useState('');
   const [editedSeasons, setEditedSeasons] = useState<Season[]>([]);
   const [editedNotes, setEditedNotes] = useState('');
   const [editedImageUrl, setEditedImageUrl] = useState('');
@@ -76,6 +77,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     setEditedDesigner(item.designer || '');
     setEditedColor(item.color || '');
     setEditedFabric(item.fabric || '');
+    setEditedYearAcquired(item.yearAcquired ? String(item.yearAcquired) : '');
     setEditedSeasons(item.seasons ? [...item.seasons] : ['fall', 'winter']);
     setEditedNotes(item.notes || '');
     setEditedImageUrl(item.imageUrl);
@@ -115,6 +117,15 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       }
     }
 
+    const parsedYear = Number.parseInt(editedYearAcquired.trim(), 10);
+    const validYear =
+      editedYearAcquired.trim().length === 4 &&
+      !Number.isNaN(parsedYear) &&
+      parsedYear >= 1900 &&
+      parsedYear <= new Date().getFullYear() + 1
+        ? parsedYear
+        : undefined;
+
     const updatedItem: ClothingItem = {
       ...item,
       name: editedName.trim() || item.name,
@@ -123,6 +134,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       designer: editedDesigner.trim() || undefined,
       color: editedColor.trim() || item.color || 'Monochrome',
       fabric: editedFabric.trim() || undefined,
+      yearAcquired: validYear,
       seasons: editedSeasons.length > 0 ? editedSeasons : item.seasons,
       notes: editedNotes.trim() || undefined,
       imageUrl: finalImageUrl,
@@ -322,16 +334,36 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       </div>
                     </div>
 
-                    {/* 4. Fabric Composition */}
-                    <div className="edit-form-group">
-                      <label className="edit-label font-mono">FABRIC COMPOSITION</label>
-                      <input
-                        type="text"
-                        className="edit-input"
-                        value={editedFabric}
-                        onChange={(e) => setEditedFabric(e.target.value)}
-                        placeholder="e.g. 100% Cashmere, Bonded Cotton"
-                      />
+                    {/* 4. Fabric Composition & Year Acquired */}
+                    <div className="edit-form-row-dual">
+                      <div className="edit-form-group">
+                        <label htmlFor="edit-fabric" className="edit-label font-mono">FABRIC COMPOSITION</label>
+                        <input
+                          id="edit-fabric"
+                          name="fabric"
+                          type="text"
+                          className="edit-input"
+                          value={editedFabric}
+                          onChange={(e) => setEditedFabric(e.target.value)}
+                          placeholder="e.g. 100% Cashmere, Bonded Cotton"
+                        />
+                      </div>
+
+                      <div className="edit-form-group">
+                        <label htmlFor="edit-year-acquired" className="edit-label font-mono">YEAR ACQUIRED</label>
+                        <input
+                          id="edit-year-acquired"
+                          name="yearAcquired"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="\d{4}"
+                          maxLength={4}
+                          className="edit-input font-mono"
+                          value={editedYearAcquired}
+                          onChange={(e) => setEditedYearAcquired(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                          placeholder={`e.g. ${new Date().getFullYear()}`}
+                        />
+                      </div>
                     </div>
 
                     {/* 5. Seasons */}
@@ -427,6 +459,13 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         {item.seasons && item.seasons.length > 0
                           ? item.seasons.join(' · ')
                           : 'All Seasons'}
+                      </span>
+                    </div>
+
+                    <div className="spec-item">
+                      <span className="spec-label">YEAR ACQUIRED</span>
+                      <span className="spec-value">
+                        {item.yearAcquired ? String(item.yearAcquired) : 'Unknown'}
                       </span>
                     </div>
 

@@ -12,6 +12,9 @@ export const ItemCard: React.FC<ItemCardProps> = ({ item, onClick }) => {
     <article className="archival-item-card" onClick={() => onClick(item)}>
       <div className="card-plate">
         <div className="plate-badge font-mono">{item.catalogNumber}</div>
+        {item.yearAcquired && (
+          <div className="plate-year-badge font-mono">{item.yearAcquired}</div>
+        )}
         <div className="image-container">
           <img
             src={item.imageUrl}
