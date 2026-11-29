@@ -215,10 +215,39 @@ export const deduplicateCatalogNumbers = (
   return { items: resultItems, updated };
 };
 
+export const ACQUIRED_MONTHS: { value: number; short: string; label: string }[] = [
+  { value: 1, short: 'Jan', label: 'January' },
+  { value: 2, short: 'Feb', label: 'February' },
+  { value: 3, short: 'Mar', label: 'March' },
+  { value: 4, short: 'Apr', label: 'April' },
+  { value: 5, short: 'May', label: 'May' },
+  { value: 6, short: 'Jun', label: 'June' },
+  { value: 7, short: 'Jul', label: 'July' },
+  { value: 8, short: 'Aug', label: 'August' },
+  { value: 9, short: 'Sep', label: 'September' },
+  { value: 10, short: 'Oct', label: 'October' },
+  { value: 11, short: 'Nov', label: 'November' },
+  { value: 12, short: 'Dec', label: 'December' },
+];
+
+export const formatAcquiredDate = (year?: number, month?: number): string => {
+  if (!year) return 'Unknown';
+  if (month && month >= 1 && month <= 12) {
+    const monthMeta = ACQUIRED_MONTHS[month - 1];
+    return `${monthMeta.short} ${year}`;
+  }
+  return String(year);
+};
+
 export const compareByYearAcquired = (a: ClothingItem, b: ClothingItem): number => {
   const yearA = a.yearAcquired ?? 0;
   const yearB = b.yearAcquired ?? 0;
   if (yearA !== yearB) return yearB - yearA;
+
+  const monthA = a.monthAcquired ?? 0;
+  const monthB = b.monthAcquired ?? 0;
+  if (monthA !== monthB) return monthB - monthA;
+
   return b.createdAt - a.createdAt;
 };
 
@@ -329,6 +358,7 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
           const mergedItem: ClothingItem = {
             ...item,
             yearAcquired: item.yearAcquired ?? localMatch?.yearAcquired,
+            monthAcquired: item.monthAcquired ?? localMatch?.monthAcquired,
           };
           await tx.objectStore('items').put(mergedItem);
         }

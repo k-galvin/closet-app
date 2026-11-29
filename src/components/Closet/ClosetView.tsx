@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ClothingCategory, ClothingItem, Collection, Season } from '../../types';
-import { compareByYearAcquired } from '../../lib/db';
+import { compareByYearAcquired, formatAcquiredDate } from '../../lib/db';
 import { ItemCard } from './ItemCard';
 import { Search, Sliders, X, Sparkles } from 'lucide-react';
 import './ClosetView.scss';
@@ -53,7 +53,9 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
           const matchFabric = item.fabric?.toLowerCase().includes(q);
           const matchColor = item.color.toLowerCase().includes(q);
           const matchCode = item.catalogNumber.toLowerCase().includes(q);
-          const matchYear = item.yearAcquired ? String(item.yearAcquired).includes(q) : false;
+          const matchYear = item.yearAcquired
+            ? formatAcquiredDate(item.yearAcquired, item.monthAcquired).toLowerCase().includes(q)
+            : false;
           if (!matchName && !matchDesigner && !matchFabric && !matchColor && !matchCode && !matchYear) {
             return false;
           }

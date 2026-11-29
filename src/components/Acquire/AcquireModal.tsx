@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { ClothingCategory, ClothingItem, Season } from '../../types';
 import { Upload, X, Check, Cloud, HardDrive } from 'lucide-react';
 import { uploadClothingImage, getSupabaseConfig } from '../../lib/supabase';
+import { ACQUIRED_MONTHS } from '../../lib/db';
 import './AcquireModal.scss';
 
 interface AcquireModalProps {
@@ -35,6 +36,7 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
   const [color, setColor] = useState('');
   const [fabric, setFabric] = useState('');
   const [yearAcquired, setYearAcquired] = useState(String(new Date().getFullYear()));
+  const [monthAcquired, setMonthAcquired] = useState(String(new Date().getMonth() + 1));
   const [seasons, setSeasons] = useState<Season[]>(['fall', 'winter']);
   const [notes, setNotes] = useState('');
   const [imageDataUrl, setImageDataUrl] = useState<string>('');
@@ -96,6 +98,12 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
         ? parsedYear
         : new Date().getFullYear();
 
+    const parsedMonth = Number.parseInt(monthAcquired, 10);
+    const validMonth =
+      !Number.isNaN(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+        ? parsedMonth
+        : undefined;
+
     const newItem: ClothingItem = {
       id: `item-${Date.now()}`,
       name: name.trim(),
@@ -105,6 +113,7 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
       color: color.trim() || 'Monochrome',
       fabric: fabric.trim() || undefined,
       yearAcquired: validYear,
+      monthAcquired: validMonth,
       seasons: seasons.length > 0 ? seasons : ['fall', 'winter'],
       notes: notes.trim() || undefined,
       imageUrl: finalImageUrl,
@@ -267,20 +276,20 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
                 </div>
               </div>
 
-              <div className="form-row-dual">
-                <div className="form-group">
-                  <label htmlFor="acquire-fabric" className="field-label font-mono">FABRIC COMPOSITION</label>
-                  <input
-                    id="acquire-fabric"
-                    name="fabric"
-                    type="text"
-                    className="field-input"
-                    placeholder="e.g. 100% Cashmere, Cotton Poplin"
-                    value={fabric}
-                    onChange={(e) => setFabric(e.target.value)}
-                  />
-                </div>
+              <div className="form-group">
+                <label htmlFor="acquire-fabric" className="field-label font-mono">FABRIC COMPOSITION</label>
+                <input
+                  id="acquire-fabric"
+                  name="fabric"
+                  type="text"
+                  className="field-input"
+                  placeholder="e.g. 100% Cashmere, Cotton Poplin"
+                  value={fabric}
+                  onChange={(e) => setFabric(e.target.value)}
+                />
+              </div>
 
+              <div className="form-row-dual">
                 <div className="form-group">
                   <label htmlFor="acquire-year-acquired" className="field-label font-mono">YEAR ACQUIRED</label>
                   <input
@@ -295,6 +304,24 @@ export const AcquireModal: React.FC<AcquireModalProps> = ({
                     value={yearAcquired}
                     onChange={(e) => setYearAcquired(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
                   />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="acquire-month-acquired" className="field-label font-mono">MONTH (OPTIONAL)</label>
+                  <select
+                    id="acquire-month-acquired"
+                    name="monthAcquired"
+                    className="field-select font-mono"
+                    value={monthAcquired}
+                    onChange={(e) => setMonthAcquired(e.target.value)}
+                  >
+                    <option value="">— NONE —</option>
+                    {ACQUIRED_MONTHS.map((m) => (
+                      <option key={m.value} value={String(m.value)}>
+                        {m.label.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

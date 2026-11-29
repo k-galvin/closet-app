@@ -1,5 +1,6 @@
 import React from 'react';
 import { ClothingItem } from '../../types';
+import { formatAcquiredDate } from '../../lib/db';
 import './ItemCard.scss';
 
 interface ItemCardProps {
@@ -13,7 +14,9 @@ export const ItemCard: React.FC<ItemCardProps> = ({ item, onClick }) => {
       <div className="card-plate">
         <div className="plate-badge font-mono">{item.catalogNumber}</div>
         {item.yearAcquired && (
-          <div className="plate-year-badge font-mono">{item.yearAcquired}</div>
+          <div className="plate-year-badge font-mono">
+            {formatAcquiredDate(item.yearAcquired, item.monthAcquired).toUpperCase()}
+          </div>
         )}
         <div className="image-container">
           <img

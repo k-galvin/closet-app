@@ -13,6 +13,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { isCloudUrl, uploadDataUrlToSupabase, uploadClothingImage } from '../../lib/supabase';
+import { ACQUIRED_MONTHS, formatAcquiredDate } from '../../lib/db';
 import './ItemDetailModal.scss';
 
 interface ItemDetailModalProps {
@@ -57,6 +58,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [editedColor, setEditedColor] = useState('');
   const [editedFabric, setEditedFabric] = useState('');
   const [editedYearAcquired, setEditedYearAcquired] = useState('');
+  const [editedMonthAcquired, setEditedMonthAcquired] = useState('');
   const [editedSeasons, setEditedSeasons] = useState<Season[]>([]);
   const [editedNotes, setEditedNotes] = useState('');
   const [editedImageUrl, setEditedImageUrl] = useState('');
@@ -78,6 +80,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     setEditedColor(item.color || '');
     setEditedFabric(item.fabric || '');
     setEditedYearAcquired(item.yearAcquired ? String(item.yearAcquired) : '');
+    setEditedMonthAcquired(item.monthAcquired ? String(item.monthAcquired) : '');
     setEditedSeasons(item.seasons ? [...item.seasons] : ['fall', 'winter']);
     setEditedNotes(item.notes || '');
     setEditedImageUrl(item.imageUrl);
@@ -126,6 +129,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         ? parsedYear
         : undefined;
 
+    const parsedMonth = Number.parseInt(editedMonthAcquired, 10);
+    const validMonth =
+      validYear && !Number.isNaN(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+        ? parsedMonth
+        : undefined;
+
     const updatedItem: ClothingItem = {
       ...item,
       name: editedName.trim() || item.name,
@@ -135,6 +144,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       color: editedColor.trim() || item.color || 'Monochrome',
       fabric: editedFabric.trim() || undefined,
       yearAcquired: validYear,
+      monthAcquired: validMonth,
       seasons: editedSeasons.length > 0 ? editedSeasons : item.seasons,
       notes: editedNotes.trim() || undefined,
       imageUrl: finalImageUrl,
@@ -334,21 +344,22 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       </div>
                     </div>
 
-                    {/* 4. Fabric Composition & Year Acquired */}
-                    <div className="edit-form-row-dual">
-                      <div className="edit-form-group">
-                        <label htmlFor="edit-fabric" className="edit-label font-mono">FABRIC COMPOSITION</label>
-                        <input
-                          id="edit-fabric"
-                          name="fabric"
-                          type="text"
-                          className="edit-input"
-                          value={editedFabric}
-                          onChange={(e) => setEditedFabric(e.target.value)}
-                          placeholder="e.g. 100% Cashmere, Bonded Cotton"
-                        />
-                      </div>
+                    {/* 4. Fabric Composition */}
+                    <div className="edit-form-group">
+                      <label htmlFor="edit-fabric" className="edit-label font-mono">FABRIC COMPOSITION</label>
+                      <input
+                        id="edit-fabric"
+                        name="fabric"
+                        type="text"
+                        className="edit-input"
+                        value={editedFabric}
+                        onChange={(e) => setEditedFabric(e.target.value)}
+                        placeholder="e.g. 100% Cashmere, Bonded Cotton"
+                      />
+                    </div>
 
+                    {/* 5. Acquired Year & Optional Month */}
+                    <div className="edit-form-row-dual">
                       <div className="edit-form-group">
                         <label htmlFor="edit-year-acquired" className="edit-label font-mono">YEAR ACQUIRED</label>
                         <input
@@ -363,6 +374,24 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           onChange={(e) => setEditedYearAcquired(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
                           placeholder={`e.g. ${new Date().getFullYear()}`}
                         />
+                      </div>
+
+                      <div className="edit-form-group">
+                        <label htmlFor="edit-month-acquired" className="edit-label font-mono">MONTH (OPTIONAL)</label>
+                        <select
+                          id="edit-month-acquired"
+                          name="monthAcquired"
+                          className="edit-select font-mono"
+                          value={editedMonthAcquired}
+                          onChange={(e) => setEditedMonthAcquired(e.target.value)}
+                        >
+                          <option value="">— NONE —</option>
+                          {ACQUIRED_MONTHS.map((m) => (
+                            <option key={m.value} value={String(m.value)}>
+                              {m.label.toUpperCase()}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
@@ -463,9 +492,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     </div>
 
                     <div className="spec-item">
-                      <span className="spec-label">YEAR ACQUIRED</span>
+                      <span className="spec-label">ACQUIRED</span>
                       <span className="spec-value">
-                        {item.yearAcquired ? String(item.yearAcquired) : 'Unknown'}
+                        {formatAcquiredDate(item.yearAcquired, item.monthAcquired)}
                       </span>
                     </div>
 

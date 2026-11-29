@@ -22,6 +22,7 @@ export interface ClothingItem {
   notes?: string;
   fabric?: string;
   yearAcquired?: number;
+  monthAcquired?: number; // 1-12, optional
   catalogNumber: string; // e.g. "ARC-CLO-014"
   createdAt: number;
   updatedAt: number;

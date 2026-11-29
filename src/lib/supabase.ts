@@ -132,6 +132,7 @@ create table if not exists public.closet_items (
   color text,
   fabric text,
   year_acquired integer,
+  month_acquired integer,
   seasons text[],
   notes text,
   image_url text,
@@ -140,6 +141,7 @@ create table if not exists public.closet_items (
 );
 
 alter table public.closet_items add column if not exists year_acquired integer;
+alter table public.closet_items add column if not exists month_acquired integer;
 
 alter table public.closet_items enable row level security;
 drop policy if exists "Allow public access to closet_items" on public.closet_items;
@@ -410,15 +412,34 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
       updated_at: item.updatedAt,
     };
 
-    const row = {
+    const rowWithYear = {
       ...baseRow,
       year_acquired: item.yearAcquired ?? null,
     };
 
-    const { error } = await client.from('closet_items').upsert(row, { onConflict: 'id' });
+    const fullRow = {
+      ...rowWithYear,
+      month_acquired: item.monthAcquired ?? null,
+    };
+
+    const { error } = await client.from('closet_items').upsert(fullRow, { onConflict: 'id' });
     if (error) {
-      // Fallback if Supabase table hasn't had the year_acquired column migrated yet
-      if (error.message?.toLowerCase().includes('year_acquired')) {
+      const msg = error.message?.toLowerCase() || '';
+      // Fallback if Supabase table hasn't had month_acquired or year_acquired migrated yet
+      if (msg.includes('month_acquired')) {
+        const { error: yearOnlyError } = await client
+          .from('closet_items')
+          .upsert(rowWithYear, { onConflict: 'id' });
+        if (!yearOnlyError) return true;
+        if (yearOnlyError.message?.toLowerCase().includes('year_acquired')) {
+          const { error: baseError } = await client
+            .from('closet_items')
+            .upsert(baseRow, { onConflict: 'id' });
+          return !baseError;
+        }
+        return false;
+      }
+      if (msg.includes('year_acquired')) {
         const { error: fallbackError } = await client
           .from('closet_items')
           .upsert(baseRow, { onConflict: 'id' });
@@ -466,6 +487,9 @@ export const fetchSupabaseItems = async (): Promise<ClothingItem[]> => {
       fabric: row.fabric || undefined,
       yearAcquired: row.year_acquired != null && !Number.isNaN(Number(row.year_acquired))
         ? Number(row.year_acquired)
+        : undefined,
+      monthAcquired: row.month_acquired != null && !Number.isNaN(Number(row.month_acquired))
+        ? Number(row.month_acquired)
         : undefined,
       seasons: row.seasons || [],
       notes: row.notes || undefined,
