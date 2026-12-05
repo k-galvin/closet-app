@@ -27,7 +27,7 @@
 
 .mobile-brand-mark {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
 
   .accent-dot {
@@ -35,22 +35,29 @@
     height: 6px;
     background: colors.$accent-blue;
     border-radius: 50%;
-    transform: translateY(-1px);
+    flex-shrink: 0;
   }
 
   .brand-name {
-    font-weight: 900;
-    font-size: 1.15rem;
+    font-weight: 800;
+    font-size: 14px;
     color: colors.$accent-blue;
-    letter-spacing: -0.04em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     line-height: 1;
+  }
+
+  .brand-sep {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 10px;
+    color: rgba(colors.$primary-black, 0.22);
   }
 
   .brand-sub {
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 8px;
-    letter-spacing: 0.2em;
-    opacity: 0.4;
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: colors.$text-light-gray;
     text-transform: uppercase;
   }
 }

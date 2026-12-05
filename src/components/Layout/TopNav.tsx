@@ -24,6 +24,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         <div className="mobile-brand-mark">
           <div className="accent-dot" />
           <span className="brand-name">ARCHIVAL</span>
+          <span className="brand-sep">//</span>
           <span className="brand-sub">WARDROBE</span>
         </div>
 
