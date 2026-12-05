@@ -280,6 +280,87 @@ export const testSupabaseHealth = async (): Promise<SupabaseHealth> => {
   }
 };
 
+const MAX_UPLOAD_DIMENSION = 1400;
+const JPEG_UPLOAD_QUALITY = 0.82;
+const MAX_INLINE_DATA_URL_BYTES = 10 * 1024; // 10 KB Postgres guardrail
+
+// Client-side canvas resize/compression helper:
+// Caps longest side at 1400px, preserves PNG transparency for PNG cutouts,
+// and encodes non-PNG raster photos as JPEG 0.82.
+const optimizeImageForUpload = async (
+  file: File,
+  maxDimension: number = MAX_UPLOAD_DIMENSION
+): Promise<File> => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return file;
+  }
+
+  const lowerName = file.name.toLowerCase();
+  const isSvg = file.type === 'image/svg+xml' || lowerName.endsWith('.svg');
+  if (isSvg || !file.type.startsWith('image/')) {
+    return file;
+  }
+
+  const isPng = file.type === 'image/png' || lowerName.endsWith('.png');
+  const objectUrl = URL.createObjectURL(file);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to decode image for optimization'));
+      el.src = objectUrl;
+    });
+
+    const srcWidth = img.naturalWidth || img.width;
+    const srcHeight = img.naturalHeight || img.height;
+    if (!srcWidth || !srcHeight) return file;
+
+    const scale = Math.min(1, maxDimension / Math.max(srcWidth, srcHeight));
+    const targetWidth = Math.max(1, Math.round(srcWidth * scale));
+    const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+
+    // Skip re-encoding small PNGs that already fit within the dimension budget
+    if (isPng && scale === 1 && file.size <= 1_500_000) {
+      return file;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const outputMime = isPng ? 'image/png' : 'image/jpeg';
+    if (!isPng) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetWidth, targetHeight);
+    }
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, outputMime, isPng ? undefined : JPEG_UPLOAD_QUALITY);
+    });
+    if (!blob) return file;
+
+    // Only keep the re-encoded file if it was resized or is actually smaller
+    if (scale === 1 && blob.size >= file.size) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'garment';
+    const ext = isPng ? 'png' : 'jpg';
+    return new File([blob], `${baseName}.${ext}`, { type: outputMime });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+};
+
 // Storage upload helper with fallback and detailed status
 export const uploadClothingImage = async (
   file: File,
@@ -298,7 +379,8 @@ export const uploadClothingImage = async (
   }
 
   try {
-    const ext = file.name.split('.').pop() || 'png';
+    const uploadFile = await optimizeImageForUpload(file);
+    const ext = uploadFile.name.split('.').pop() || 'png';
     const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
     const filePath = `items/${filename}`;
 
@@ -308,7 +390,10 @@ export const uploadClothingImage = async (
     for (const bucketName of bucketsToTry) {
       const { error: uploadError } = await client.storage
         .from(bucketName)
-        .upload(filePath, file, { contentType: file.type || 'image/png', upsert: true });
+        .upload(filePath, uploadFile, {
+          contentType: uploadFile.type || 'image/png',
+          upsert: true,
+        });
 
       if (!uploadError) {
         const { data } = client.storage.from(bucketName).getPublicUrl(filePath);
@@ -531,7 +616,12 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
   if (!client) return false;
 
   try {
-    const baseRow = {
+    // Never write a raw data: URL longer than 10 KB to Postgres (keep large data URLs in local IndexedDB only)
+    const rawImageUrl = item.imageUrl || '';
+    const isOversizedDataUrl =
+      rawImageUrl.startsWith('data:') && rawImageUrl.length > MAX_INLINE_DATA_URL_BYTES;
+
+    const baseRow: Record<string, unknown> = {
       id: item.id,
       catalog_number: item.catalogNumber,
       name: item.name,
@@ -542,10 +632,13 @@ export const syncClothingItemToSupabase = async (item: ClothingItem): Promise<bo
       fabric: item.fabric || null,
       seasons: item.seasons,
       notes: item.notes || null,
-      image_url: item.imageUrl,
       created_at: item.createdAt,
       updated_at: item.updatedAt,
     };
+
+    if (!isOversizedDataUrl) {
+      baseRow.image_url = rawImageUrl;
+    }
 
     const rowWithYear = {
       ...baseRow,
@@ -628,7 +721,7 @@ export const fetchSupabaseItems = async (): Promise<ClothingItem[]> => {
         : undefined,
       seasons: row.seasons || [],
       notes: row.notes || undefined,
-      imageUrl: row.image_url,
+      imageUrl: row.image_url || '',
       createdAt: Number(row.created_at) || Date.now(),
       updatedAt: Number(row.updated_at) || Date.now(),
     }));

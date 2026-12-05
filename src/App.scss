@@ -10,6 +10,12 @@
   background-color: colors.$white;
   color: colors.$text-black;
   position: relative;
+
+  &.is-embedded {
+    .app-main-canvas {
+      margin-left: 0;
+    }
+  }
 }
 
 .app-main-canvas {

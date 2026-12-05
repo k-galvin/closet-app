@@ -27,9 +27,10 @@ import { CollectionsView } from './components/Collections/CollectionsView';
 import { AcquireModal } from './components/Acquire/AcquireModal';
 import { SettingsModal } from './components/Settings/SettingsModal';
 import { AuthGate } from './components/Auth/AuthGate';
+import './styles/styles.scss';
 import './App.scss';
 
-export function App() {
+export function App({ embedded = false }: { embedded?: boolean } = {}) {
   const [session, setSession] = useState<Session | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isLocalOnlyMode, setIsLocalOnlyMode] = useState(false);
@@ -88,11 +89,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (embedded) {
+      refreshData();
+      return;
+    }
     if (isAuthLoading) return;
     if (session || isLocalOnlyMode) {
       refreshData();
     }
-  }, [isAuthLoading, session, isLocalOnlyMode, refreshData]);
+  }, [embedded, isAuthLoading, session, isLocalOnlyMode, refreshData]);
 
   // Reset scroll to top whenever switching top-level tabs (fixes mobile Safari retaining previous tab's scroll offset)
   useEffect(() => {
@@ -280,16 +285,7 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  if (isAuthLoading) {
-    return (
-      <div className="app-loading-screen">
-        <div className="loading-accent-dot" />
-        <span className="font-mono loading-text">VERIFYING SESSION...</span>
-      </div>
-    );
-  }
-
-  if (!session && !isLocalOnlyMode) {
+  if (!embedded && !isAuthLoading && !session && !isLocalOnlyMode) {
     return (
       <AuthGate
         onSuccess={() => {
@@ -300,19 +296,19 @@ export function App() {
     );
   }
 
-  if (isLoading) {
+  if (!embedded && (isAuthLoading || isLoading)) {
     return (
       <div className="app-loading-screen">
         <div className="loading-accent-dot" />
-        <span className="font-mono loading-text">INITIALIZING ARCHIVE...</span>
+        <span className="font-mono loading-text">LOADING WARDROBE...</span>
       </div>
     );
   }
 
   return (
-    <div className="archival-app-shell">
+    <div className={`archival-app-shell ${embedded ? 'is-embedded' : ''}`}>
       {/* Desktop Magazine Spine */}
-      <Spine activeTab={activeTab} />
+      {!embedded && <Spine activeTab={activeTab} />}
 
       {/* Main Content Area */}
       <div className="app-main-canvas">
@@ -331,6 +327,7 @@ export function App() {
             <ClosetView
               items={items}
               collections={collections}
+              isLoading={isLoading}
               onSelectItem={(item) => setSelectedItem(item)}
               onOpenAcquire={() => setIsAcquireOpen(true)}
             />

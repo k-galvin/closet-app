@@ -8,6 +8,7 @@ import './ClosetView.scss';
 interface ClosetViewProps {
   items: ClothingItem[];
   collections: Collection[];
+  isLoading?: boolean;
   onSelectItem: (item: ClothingItem) => void;
   onOpenAcquire: () => void;
 }
@@ -32,6 +33,7 @@ const SEASONS: { label: string; value: Season }[] = [
 export const ClosetView: React.FC<ClosetViewProps> = ({
   items,
   collections: _collections,
+  isLoading = false,
   onSelectItem,
   onOpenAcquire,
 }) => {
@@ -89,7 +91,7 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
       {/* Editorial View Header */}
       <section className="closet-header">
         <div className="header-meta">
-          <span className="archival-overline text-accent">CURATED ARCHIVE // SPECIMEN INDEX</span>
+          <span className="archival-overline text-accent">CURATED ARCHIVE // WARDROBE INDEX</span>
           <div className="title-row">
             <h1 className="view-title">Closet</h1>
             <span className="record-count font-mono">
@@ -241,7 +243,11 @@ export const ClosetView: React.FC<ClosetViewProps> = ({
       </nav>
 
       {/* Garments Grid */}
-      {filteredItems.length > 0 ? (
+      {isLoading && items.length === 0 ? (
+        <div className="empty-inventory-state">
+          <div className="loading-accent-dot" />
+        </div>
+      ) : filteredItems.length > 0 ? (
         <section className="garments-grid">
           {filteredItems.map((item) => (
             <ItemCard key={item.id} item={item} onClick={onSelectItem} />
