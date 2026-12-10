@@ -767,13 +767,15 @@ export const deleteOutfitFromSupabase = async (id: string): Promise<boolean> => 
 };
 
 // Fetch all outfits from Supabase closet_outfits table
-export const fetchSupabaseOutfits = async (): Promise<Outfit[]> => {
+// Returns null when unauthenticated/offline/error so callers can distinguish
+// "cloud is empty" from "could not reach cloud".
+export const fetchSupabaseOutfits = async (): Promise<Outfit[] | null> => {
   const client = await getAuthenticatedClient();
-  if (!client) return [];
+  if (!client) return null;
 
   try {
     const { data, error } = await client.from('closet_outfits').select('*');
-    if (error || !data) return [];
+    if (error || !data) return null;
 
     return data.map((row) => ({
       id: row.id,
@@ -785,7 +787,7 @@ export const fetchSupabaseOutfits = async (): Promise<Outfit[]> => {
       updatedAt: Number(row.updated_at) || Date.now(),
     }));
   } catch {
-    return [];
+    return null;
   }
 };
 

@@ -285,11 +285,14 @@ export const OutfitsView: React.FC<OutfitsViewProps> = ({
                     <button
                       type="button"
                       className="delete-look-btn font-mono"
-                      onClick={() => onDeleteOutfit(outfit.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteOutfit(outfit.id);
+                      }}
                       title="Delete look"
                       aria-label={`Delete ${getOutfitDisplayTitle(outfit, outfits.length - index - 1)}`}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
 

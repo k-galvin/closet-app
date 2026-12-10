@@ -674,41 +674,30 @@ export const getAllOutfits = async (): Promise<Outfit[]> => {
     } catch {}
   }
 
-  // Automatic 2-way sync with Supabase cloud table (enables iPhone <-> Mac sync)
+  // Automatic sync with Supabase cloud table (enables iPhone <-> Mac sync)
   try {
     const cloudOutfits = await fetchSupabaseOutfits();
 
-    // Retry deleting any cloud outfits that match locally deleted IDs
-    for (const c of cloudOutfits) {
-      if (deletedIds.has(c.id)) {
-        deleteOutfitFromSupabase(c.id).catch(() => {});
-      }
-    }
-
-    const validCloudOutfits = cloudOutfits.filter((c) => !deletedIds.has(c.id));
-    const cloudMap = new Map(validCloudOutfits.map((c) => [c.id, c]));
-    const localMap = new Map(localOutfits.map((l) => [l.id, l]));
-
-    // 1. Push any local outfits that aren't yet in Supabase table or have newer edits
-    for (const localOutfit of localOutfits) {
-      const cloudMatch = cloudMap.get(localOutfit.id);
-      if ((!cloudMatch || localOutfit.updatedAt > cloudMatch.updatedAt) && !deletedIds.has(localOutfit.id)) {
-        await syncOutfitToSupabase(localOutfit);
-      }
-    }
-
-    // 2. Pull down any cloud outfits saved from other devices (when missing or newer in cloud)
-    if (validCloudOutfits.length > 0) {
-      const tx = db.transaction('outfits', 'readwrite');
-      for (const o of validCloudOutfits) {
-        const localMatch = localMap.get(o.id);
-        if (!localMatch || o.updatedAt >= localMatch.updatedAt) {
-          await tx.objectStore('outfits').put(o);
+    if (cloudOutfits !== null) {
+      // Retry deleting any cloud outfits that match locally deleted IDs
+      for (const c of cloudOutfits) {
+        if (deletedIds.has(c.id)) {
+          deleteOutfitFromSupabase(c.id).catch(() => {});
         }
+      }
+
+      const validCloudOutfits = cloudOutfits.filter((c) => !deletedIds.has(c.id));
+
+      // Mirror cloud truth into local IndexedDB so outfits deleted on another
+      // device are cleanly removed here instead of being re-uploaded.
+      const tx = db.transaction('outfits', 'readwrite');
+      await tx.objectStore('outfits').clear();
+      for (const o of validCloudOutfits) {
+        await tx.objectStore('outfits').put(o);
       }
       await tx.done;
 
-      localOutfits = (await db.getAll('outfits')).filter((o) => !deletedIds.has(o.id));
+      localOutfits = validCloudOutfits;
     }
   } catch {
     // Offline mode: proceed with local outfits

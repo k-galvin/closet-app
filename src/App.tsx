@@ -194,8 +194,11 @@ export function App({ embedded = false }: { embedded?: boolean } = {}) {
     if (outfitToEdit?.id === id) {
       setOutfitToEdit(null);
     }
+    // Optimistically remove immediately so the UI responds right away
+    setOutfits((prev) => prev.filter((o) => o.id !== id));
     await deleteOutfit(id);
-    await refreshData();
+    const updatedOutfits = await getAllOutfits();
+    setOutfits(updatedOutfits);
   };
 
   const handleAssignOutfitToDay = async (day: DayOfWeek, outfitId: string | null) => {
