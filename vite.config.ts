@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'closet-icon.svg'],
+      includeAssets: ['apple-touch-icon.png', 'closet-icon.svg'],
       manifest: {
         name: 'Archival Closet',
         short_name: 'Closet',

@@ -396,13 +396,6 @@ export const getAllItems = async (): Promise<ClothingItem[]> => {
   return items.sort(compareByYearAcquired);
 };
 
-export const getItemById = async (id: string): Promise<ClothingItem | undefined> => {
-  const db = await getDB();
-  const item = await db.get('items', id);
-  if (!item || getDeletedItemIds().has(id)) return undefined;
-  return item;
-};
-
 export const saveItem = async (item: ClothingItem): Promise<void> => {
   // If item was previously deleted, un-delete it
   const deletedIds = getDeletedItemIds();

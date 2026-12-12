@@ -389,7 +389,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <AlertTriangle size={14} color="#d9381e" />
+                      <AlertTriangle size={14} color="var(--error-red, #ef4444)" />
                       <span>STORAGE SETUP REQUIRED</span>
                     </>
                   )}
